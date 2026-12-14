@@ -82,6 +82,14 @@ func (w *Wechat) call(ctx context.Context, method, path string, query url.Values
 	if err != nil {
 		var api *core.APIError
 		if errors.As(err, &api) {
+			if strings.HasPrefix(path, applymentPath) {
+				switch api.Code {
+				case "APPLYMENT_NOT_EXIST", "APPLYMENT_NOTEXIST":
+					return nil, provider.ErrNotFound
+				case "PARAM_ERROR", "INVALID_REQUEST":
+					return nil, provider.ErrInvalidApplication
+				}
+			}
 			switch api.Code {
 			case "NO_STATEMENT_EXIST", "NO_STATEMENT_EXISTS":
 				return nil, provider.ErrNoStatement

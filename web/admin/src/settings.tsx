@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { OnboardingSettings } from './onboarding';
 import {
   Badge,
   cents,
@@ -23,6 +24,7 @@ const value = (form: FormData, key: string) => String(form.get(key) || '');
 export function Applications() {
   const { request, mutate, notify, changed } = useSession();
   const [form, setForm] = useState<Application | 'new'>();
+  const [onboarding, setOnboarding] = useState<Application>();
   const [credentials, setCredentials] = useState<Record<string, unknown>>();
   const [link, setLink] = useState(false);
   const apps = useResource<Page<Application>>('/admin/applications?page_size=100');
@@ -67,6 +69,9 @@ export function Applications() {
                         <div className="row-actions">
                           <button className="text-button" onClick={() => setForm(a)}>
                             配置
+                          </button>
+                          <button className="text-button" onClick={() => setOnboarding(a)}>
+                            微信进件
                           </button>
                           <button
                             className="text-button"
@@ -170,6 +175,7 @@ export function Applications() {
           )}
         </ResourceTable>
       </Panel>
+      {onboarding && <OnboardingSettings app={onboarding} close={() => setOnboarding(undefined)} />}
       {form && (
         <Modal title={form === 'new' ? '创建接入应用' : '应用配置'} onClose={close}>
           <Form

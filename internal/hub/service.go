@@ -26,6 +26,7 @@ func Conflict(message string) error { return &Error{409, message} }
 var Forbidden = &Error{403, "应用没有该商家或操作的权限"}
 
 type Service struct {
+	Virtual       *VirtualPayments
 	Store         *store.Store
 	Vault         *security.Vault
 	Providers     provider.Registry

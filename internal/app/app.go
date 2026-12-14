@@ -35,7 +35,9 @@ func Open(ctx context.Context) (*hub.Service, config.Config, error) {
 		}
 	}()
 	var migrated bool
-	if err = s.Pool.QueryRow(ctx, "SELECT to_regclass('public.money_operations') IS NOT NULL").Scan(&migrated); err != nil {
+	if err = s.Pool.QueryRow(ctx, `SELECT to_regclass('public.money_operations') IS NOT NULL
+ AND to_regclass('public.onboarding_policies') IS NOT NULL
+ AND to_regclass('public.merchant_onboardings') IS NOT NULL`).Scan(&migrated); err != nil {
 		return nil, c, err
 	}
 	if !migrated {
@@ -74,6 +76,13 @@ func Open(ctx context.Context) (*hub.Service, config.Config, error) {
 			registry[connection.ID] = adapter
 		}
 	}
+	virtual, err := hub.LoadVirtualPayments(os.Getenv("WECHAT_VIRTUAL_CONNECTIONS_FILE"))
+	if err != nil {
+		return nil, c, err
+	}
+	if virtual != nil && c.Provider != "wechat" {
+		return nil, c, errors.New("模拟渠道不能配置真实微信虚拟支付")
+	}
 	success = true
-	return &hub.Service{Store: s, Vault: vault, Providers: registry, Environment: c.Environment, NotifyBaseURL: c.NotifyBaseURL, RefundFunding: c.RefundFunding}, c, nil
+	return &hub.Service{Virtual: virtual, Store: s, Vault: vault, Providers: registry, Environment: c.Environment, NotifyBaseURL: c.NotifyBaseURL, RefundFunding: c.RefundFunding}, c, nil
 }

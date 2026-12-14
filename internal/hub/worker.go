@@ -200,6 +200,24 @@ func (h *Service) processPayment(ctx context.Context, w work) (time.Time, error)
 }
 
 func (h *Service) RunWorker(ctx context.Context) error {
+	// Keep channel latency off the payment job loop.
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(5 * time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				if err := h.refreshOnboarding(ctx); err != nil && ctx.Err() == nil {
+					slog.Error("merchant onboarding refresh failed", "error", err)
+				}
+			}
+		}
+	}()
+	defer func() { <-done }()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	maintenance := time.NewTicker(time.Minute)

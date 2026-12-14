@@ -99,13 +99,38 @@ func TestHTTPAuthenticationScopeAndInputBoundary(t *testing.T) {
 		server.ServeHTTP(w, r)
 		return w
 	}
-	for _, path := range []string{"/admin/overview", "/v1/payment-intents/missing"} {
+	applicationPolicy := "/admin/applications/" + credentials.Application.ID + "/onboarding"
+	onboarding := "/v1/merchant-onboarding/" + strings.Repeat("a", 64)
+	for _, path := range []string{"/admin/overview", "/v1/payment-intents/missing", applicationPolicy, onboarding} {
 		if got := call("GET", path, "", "", "").Code; got != 401 {
 			t.Fatalf("missing credentials %s: %d", path, got)
 		}
 	}
 	if got := call("GET", "/admin/overview", credentials.APIKey, "", "").Code; got != 401 {
 		t.Fatal("application credential became admin", got)
+	}
+	if got := call("PUT", applicationPolicy, credentials.APIKey, confirmation, "{}").Code; got != 401 {
+		t.Fatal("application managed its own onboarding rules", got)
+	}
+	if got := call("PUT", applicationPolicy, admin, "", "{}").Code; got != 403 {
+		t.Fatal("missing onboarding confirmation accepted", got)
+	}
+	if got := call("GET", onboarding, credentials.APIKey, "", ""); got.Code != 200 || !strings.Contains(got.Body.String(), `"state":"DISABLED"`) || got.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("onboarding must be explicitly enabled", got.Code)
+	}
+	if got := call("GET", "/v1/merchant-onboarding/invalid", credentials.APIKey, "", "").Code; got != 400 {
+		t.Fatal("invalid onboarding scope", got)
+	}
+	for _, path := range []string{onboarding, onboarding + "/documents", "/v1/virtual-payments/launch"} {
+		if got := call("POST", path, admin, confirmation, "{}").Code; got != 401 {
+			t.Fatal("admin impersonated a client application", got)
+		}
+	}
+	if got := call("POST", onboarding+"/documents", credentials.APIKey, "", "{}").Code; got != 403 {
+		t.Fatal("unconfigured document channel", got)
+	}
+	if got := call("POST", "/v1/virtual-payments/launch", credentials.APIKey, "", "{}").Code; got != 400 {
+		t.Fatal("virtual payment did not require an environment", got)
 	}
 	if got := call("POST", "/admin/applications", admin, "", `{"name":"unauthorized"}`).Code; got != 403 {
 		t.Fatal("missing confirmation accepted", got)

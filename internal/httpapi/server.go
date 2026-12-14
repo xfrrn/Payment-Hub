@@ -189,6 +189,21 @@ func (s *Server) Handler() http.Handler {
 		return jsonResponse(w, 200, readiness)
 	}))
 	mux.HandleFunc("GET /v1/payment-methods", s.app(s.methods))
+	mux.HandleFunc("POST /v1/virtual-payments/{operation}", s.app(func(w http.ResponseWriter, r *http.Request) error {
+		// Never default a missing environment to production (0).
+		in := hub.VirtualRequest{Environment: -1}
+		if err := decode(r, &in); err != nil {
+			return err
+		}
+		if in.Environment != 0 && in.Environment != 1 {
+			return hub.Bad("必须明确指定虚拟支付环境")
+		}
+		out, err := s.Hub.VirtualPayment(r.Context(), application(r), r.PathValue("operation"), in)
+		if err != nil {
+			return err
+		}
+		return jsonResponse(w, 200, out)
+	}))
 	mux.HandleFunc("POST /callbacks/{connection}", s.wrap(func(w http.ResponseWriter, r *http.Request) error {
 		p, ok := s.Hub.Providers[r.PathValue("connection")]
 		if !ok {
@@ -205,6 +220,7 @@ func (s *Server) Handler() http.Handler {
 		return nil
 	}))
 	s.adminRoutes(mux)
+	s.onboardingRoutes(mux)
 	mux.HandleFunc("GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "api/openapi.yaml") })
 	mux.HandleFunc("GET /", s.static)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -213,7 +229,11 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		limit := int64(1 << 20)
+		if _, pattern := mux.Handler(r); pattern == "POST "+documentPath {
+			limit = 3 << 20
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		defer func() {
 			if recover() != nil {
 				slog.Error("HTTP handler panic", "request_id", w.Header().Get("X-Request-ID"))

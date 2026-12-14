@@ -21,6 +21,85 @@ paths:
       responses:
         '200': {description: ready}
         '503': {description: database unavailable}
+  /v1/merchant-onboarding/{scope}:
+    parameters:
+      - $ref: '#/components/parameters/OnboardingScope'
+    get:
+      operationId: getMerchantOnboarding
+      summary: 查询原申请及本次微信签约链接，禁止缓存
+      responses:
+        '200': {$ref: '#/components/responses/Onboarding'}
+        '502': {description: 渠道结果不确定，请查原申请}
+    post:
+      operationId: submitMerchantOnboarding
+      summary: 按申请版本提交特约商户进件，主体和 AppID 由业务服务端校验
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [revision, policy_revision, application]
+              properties:
+                revision: {type: integer, minimum: 0}
+                policy_revision: {type: integer, minimum: 1}
+                application: {$ref: '#/components/schemas/OnboardingApplication'}
+      responses:
+        '202': {$ref: '#/components/responses/Onboarding'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /v1/merchant-onboarding/{scope}/documents:
+    parameters:
+      - $ref: '#/components/parameters/OnboardingScope'
+    post:
+      operationId: uploadOnboardingDocument
+      summary: 向微信上传一张证件照或资质图片，返回一小时内有效的受限回执
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, image]
+              properties:
+                kind: {enum: [license, id_front, id_back, qualification, screenshot, owner_front, owner_back]}
+                image: {type: string, contentEncoding: base64, description: JPEG 或 PNG 原图最大 2 MiB}
+      responses:
+        '201':
+          description: 与应用、申请、配置版本和图片用途绑定的回执
+          content:
+            application/json:
+              schema: {type: object, required: [receipt], properties: {receipt: {type: string}}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/virtual-payments/{operation}:
+    parameters:
+      - {name: operation, in: path, required: true, schema: {enum: [launch, query, deliver]}}
+    post:
+      operationId: virtualPayment
+      summary: 微信虚拟支付渠道签名、核实原单或确认交付
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [app_id, offer_id, env, product_id, order_id, price_fen]
+              properties:
+                app_id: {type: string}
+                offer_id: {type: string}
+                env: {type: integer, enum: [0, 1]}
+                product_id: {type: string}
+                order_id: {type: string, pattern: '^[a-f0-9]{32}$'}
+                price_fen: {$ref: '#/components/schemas/Amount'}
+                credential: {type: string, writeOnly: true, description: query 和 deliver 必需的加密短时授权}
+      responses:
+        '200': {description: launch 返回 sign_data 和 pay_sig，query 返回 order，deliver 返回 delivered}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '502': {description: 暂时无法确认微信虚拟支付结果}
   /v1/payment-intents:
     post:
       operationId: createPaymentIntent
@@ -240,6 +319,29 @@ paths:
       summary: 创建应用并仅一次返回应用凭证与独立 Webhook 密钥
       responses:
         '201': {description: Application and one-time credentials}
+  /admin/applications/{id}/onboarding:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    get:
+      security: [{AdminToken: []}]
+      summary: 查询应用的服务商连接和进件行业
+      responses:
+        '200':
+          description: 当前进件配置及版本
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OnboardingPolicy'}
+    put:
+      security: [{AdminToken: [], AdminConfirmation: []}]
+      summary: 按版本设置应用的进件资格和结算规则
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OnboardingPolicy'}
+      responses:
+        '200': {description: 配置已保存}
+        '409': {$ref: '#/components/responses/Conflict'}
   /admin/reconciliation-runs:
     get:
       security: [{AdminToken: []}]
@@ -269,11 +371,31 @@ components:
     AdminToken: {type: http, scheme: bearer, description: 由现有受信后台代理或部署管理员持有}
     AdminConfirmation: {type: apiKey, in: header, name: X-Admin-Confirmation, description: 独立的敏感操作确认令牌}
   parameters:
+    OnboardingScope: {name: scope, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{64}$'}, description: 业务服务端计算的商户和小程序申请范围}
     ID: {name: id, in: path, required: true, schema: {type: string}}
     IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 8, maxLength: 128}, description: 同一应用下全局唯一；重试必须复用原键与原参数}
     Page: {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
     PageSize: {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
   responses:
+    Onboarding:
+      description: 当前申请状态，完成前不提供商户标识，签约链接仅供本次展示
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [application_id, scope, state, revision, policy_revision]
+            properties:
+              application_id: {type: string}
+              scope: {type: string}
+              app_id: {type: string}
+              state: {enum: [DISABLED, NEW, INVALID, SUBMITTING, SUBMITTED, EDITTING, AUDITING, REJECTED, TO_BE_CONFIRMED, TO_BE_SIGNED, SIGNING, FINISHED, CANCELED]}
+              revision: {type: integer}
+              policy_revision: {type: integer}
+              industries: {type: array, items: {$ref: '#/components/schemas/Industry'}}
+              sign_url: {type: string, format: uri}
+              sub_mch_id: {type: string}
+              merchant_id: {type: string}
+              issues: {type: array, items: {type: object, properties: {field_name: {type: string}, reject_reason: {type: string}}}}
     Conflict:
       description: 幂等冲突、商家未就绪、状态或额度冲突
       content:
@@ -285,6 +407,65 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
   schemas:
+    Industry:
+      type: object
+      required: [name, settlement_id, needs_documents]
+      properties:
+        name: {type: string}
+        settlement_id: {type: string}
+        needs_documents: {type: boolean}
+    OnboardingPolicy:
+      type: object
+      required: [revision, enabled, connection_id, rules]
+      properties:
+        revision: {type: integer, minimum: 0}
+        enabled: {type: boolean}
+        connection_id: {type: string}
+        rules: {type: [array, 'null'], minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/Industry'}}
+    OnboardingApplication:
+      type: object
+      description: 资料图片字段只接受对应上传回执，企业须填地址及受益人声明
+      additionalProperties: false
+      required: [app_id, subject_type, legal_name, credit_code, representative, short_name, service_phone, mobile, email, license, id_front, id_back, id_number, begin, end, bank, account_number, industry]
+      properties:
+        app_id: {type: string}
+        subject_type: {enum: [enterprise, individual_business]}
+        legal_name: {type: string}
+        credit_code: {type: string}
+        representative: {type: string}
+        short_name: {type: string}
+        service_phone: {type: string}
+        mobile: {type: string}
+        email: {type: string, format: email}
+        license: {type: string}
+        id_front: {type: string}
+        id_back: {type: string}
+        id_number: {type: string}
+        address: {type: string}
+        begin: {type: string, format: date}
+        end: {type: string, description: 日期或长期}
+        bank: {type: string}
+        branch: {type: string}
+        personal: {type: boolean}
+        account_number: {type: string}
+        industry: {type: string}
+        qualifications: {type: array, maxItems: 5, items: {type: string}}
+        screenshots: {type: array, maxItems: 5, items: {type: string}}
+        sole_owner: {type: boolean}
+        beneficiaries:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            required: [name, id_number, address, begin, end, front, back]
+            properties:
+              name: {type: string}
+              id_number: {type: string}
+              address: {type: string}
+              begin: {type: string, format: date}
+              end: {type: string}
+              front: {type: string}
+              back: {type: string}
     Amount: {type: integer, format: int64, minimum: 1, maximum: 100000000, description: 整数分}
     Status: {type: string, enum: [QUEUED, UNKNOWN, PROCESSING, SUCCEEDED, FAILED, CLOSED]}
     Payment:
