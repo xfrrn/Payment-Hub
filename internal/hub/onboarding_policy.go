@@ -54,7 +54,7 @@ func (h *Service) OnboardingPolicy(ctx context.Context, app string) (OnboardingP
 	return p, err
 }
 
-func (h *Service) SaveOnboardingPolicy(ctx context.Context, app string, p OnboardingPolicy) error {
+func (h *Service) SaveOnboardingPolicy(ctx context.Context, actor, app string, p OnboardingPolicy) error {
 	if _, ok := h.Providers[p.Connection].(provider.Onboarding); !ok || h.Providers[p.Connection].Binding().Provider != "wechat_partner" {
 		return Bad("请选择已配置的微信支付服务商账户")
 	}
@@ -79,7 +79,7 @@ func (h *Service) SaveOnboardingPolicy(ctx context.Context, app string, p Onboar
 		if err != nil {
 			return err
 		}
-		return store.Audit(ctx, tx, "admin", "onboarding.policy", app, map[string]any{"revision": revision, "enabled": p.Enabled, "connection_id": p.Connection, "rules": p.Rules})
+		return store.Audit(ctx, tx, actor, "onboarding.policy", app, map[string]any{"revision": revision, "enabled": p.Enabled, "connection_id": p.Connection, "rules": p.Rules})
 	})
 }
 

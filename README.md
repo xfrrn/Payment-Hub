@@ -6,6 +6,23 @@
 
 **当前已通过 Mock 与真实 PostgreSQL 的资金闭环测试。真实微信商户交易尚未联调，不应直接把本项目验收结果当作真实资金上线验收。**
 
+## 总部账号一键登录
+
+生产管理台使用独立的支付会话。已登录总部的管理员可从总部顶栏打开「支付中心」，也可从支付站点选择总部一键登录、手机号密码或短信验证码。仅在总部页面输入账号凭据。商家继续在各自的业务后台办理进件和签约。登录和支付渠道可分别启用。
+
+1. `NOTIFY_BASE_URL` 填支付中心 HTTPS 源，`ADMIN_SSO_ISSUER` 填总部 HTTPS 源，两个站点使用同一主域下的不同主机。总部的 `PAYMENT_HUB_ADMIN_ORIGIN`、`WEB_ORIGIN` 分别与这两个源匹配。
+2. 两端分别用 `ADMIN_SSO_SECRET` 和 `PAYMENT_HUB_SSO_SECRET` 配置同一个随机密钥，至少 32 字节，不得复用应用、管理或渠道密钥。
+3. `ADMIN_SSO_GRANTS` 格式为 `总部账号UUID:角色`，多人使用英文逗号分隔。只授权明确指定的账号，留空拒绝所有登录。更改后重启 API。配置总部登录后管理 API 拒绝静态管理令牌。
+
+| 支付角色 | 管理范围 |
+| --- | --- |
+| `super_admin` | 全部支付管理操作，仍受渠道开关和二次验证限制 |
+| `finance` | 交易、退款、分账操作、对账及所需的商家与协议查询 |
+| `operations` | 商户进件及签约进度、商家接入检查与渠道核验 |
+| `viewer` | 只读查询 |
+
+支付会话最多 8 小时，空闲 30 分钟失效。工作台的「退出」仅注销支付会话。当前为单实例部署，任一 API 重启后需重新一键登录。多实例部署前需引入可原子消费的共享会话存储。具体授权链路见[管理 API](docs/integration.md#管理-api)。
+
 ## 启动
 
 需要 Docker Desktop，或 Go 1.25+、Node.js 24、PostgreSQL 18。CI 与镜像使用 Go 1.27；依赖已经锁定。
@@ -19,7 +36,7 @@ docker compose up --build -d
 docker compose --profile tools run --rm seed
 ```
 
-打开 [本地管理台](http://127.0.0.1:18080)。使用 `.env` 的 `ADMIN_TOKEN` 进入；敏感操作使用独立的 `ADMIN_CONFIRMATION_TOKEN`。应用接入密钥由管理台创建时展示一次。演示应用凭证写入 `.cache/demo-credentials.json`，不要发送给浏览器或提交版本库。
+打开 [本地管理台](http://127.0.0.1:18080)。仅在未配置总部登录的本地开发环境使用 `.env` 的 `ADMIN_TOKEN` 进入；敏感操作使用独立的 `ADMIN_CONFIRMATION_TOKEN`。应用接入密钥由管理台创建时展示一次。演示应用凭证写入 `.cache/demo-credentials.json`，不要发送给浏览器或提交版本库。
 
 默认使用本机 18080 端口。需要其他端口时修改 `.env` 的 `HTTP_ADDR`、`HTTP_PORT` 和 `NOTIFY_BASE_URL`；Docker 内部仍使用 8080。
 
@@ -53,7 +70,7 @@ Mock 管理台里的“模拟渠道付款”只修改独立 Mock 渠道，再由
 
 ## 首次部署且暂不开通支付
 
-新实例可设置 `HUB_ENV=production`、`PAYMENT_PROVIDER=disabled` 和 HTTPS 的 `NOTIFY_BASE_URL`，保留独立数据库、主密钥及两种管理令牌，留空两个微信连接文件变量。API 仅提供管理端只读查询和健康检查，写请求、业务接口和回调返回 503，Worker 不调度任务。此模式不加载模拟渠道，已存在应用、商户或交易时会拒绝启动。
+新实例可设置 `HUB_ENV=production`、`PAYMENT_PROVIDER=disabled` 和 HTTPS 的 `NOTIFY_BASE_URL`，保留独立数据库、主密钥及两种管理令牌，留空两个微信连接文件变量。API 提供登录、退出、管理端只读查询和健康检查，管理写请求、业务接口和支付回调返回 503，Worker 不调度任务。此模式不加载模拟渠道，已存在应用、商户或交易时会拒绝启动。
 
 首次开通前备份并验证数据库与配置，向业务账号授予实际操作所需权限，配置真实服务商连接，按下节切换 API 与 Worker 到微信模式。再设置应用、商户进件规则和商城连接，逐店验收后开启新交易。已有交易的实例暂停新销售时须保持渠道可用以处理历史订单。
 

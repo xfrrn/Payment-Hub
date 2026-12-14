@@ -8,6 +8,10 @@ import (
 const documentPath = "/v1/merchant-onboarding/{scope}/documents"
 
 func (s *Server) onboardingRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /admin/onboardings", s.admin(func(w http.ResponseWriter, r *http.Request) error {
+		return s.list(w, r, `SELECT jsonb_build_object('application',a.name,'short_name',o.short_name,'state',o.state,'updated_at',o.updated_at)
+      FROM merchant_onboardings o JOIN applications a ON a.id=o.application_id ORDER BY o.updated_at DESC,o.application_id,o.scope`)
+	}))
 	mux.HandleFunc("GET /admin/applications/{id}/onboarding", s.admin(func(w http.ResponseWriter, r *http.Request) error {
 		policy, err := s.Hub.OnboardingPolicy(r.Context(), r.PathValue("id"))
 		if err != nil {
@@ -20,7 +24,7 @@ func (s *Server) onboardingRoutes(mux *http.ServeMux) {
 		if err := decode(r, &policy); err != nil {
 			return err
 		}
-		if err := s.Hub.SaveOnboardingPolicy(r.Context(), r.PathValue("id"), policy); err != nil {
+		if err := s.Hub.SaveOnboardingPolicy(r.Context(), adminActor(r), r.PathValue("id"), policy); err != nil {
 			return err
 		}
 		return jsonResponse(w, 200, map[string]bool{"saved": true})

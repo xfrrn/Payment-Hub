@@ -13,6 +13,7 @@ import (
 const ProviderDisabled = "disabled"
 
 type Config struct {
+	SSO                   AdminSSO
 	DatabaseURL           string
 	HTTPAddr              string
 	Environment           string
@@ -101,6 +102,9 @@ func Load() (Config, error) {
 	}
 	if (c.Provider == "wechat" || c.Environment == "production") && u.Scheme != "https" {
 		return c, errors.New("生产环境和真实微信回调地址必须使用 HTTPS")
+	}
+	if c.SSO, err = c.adminSSO(os.Getenv); err != nil {
+		return c, err
 	}
 	if c.RefundFunding != "" && c.RefundFunding != "AVAILABLE" {
 		return c, fmt.Errorf("REFUND_FUNDING 仅支持留空自动处理，或为已确认的旧资金流商户指定 AVAILABLE")

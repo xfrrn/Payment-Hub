@@ -369,6 +369,10 @@ func (h *Service) CreateRefund(ctx context.Context, appID, key string, in Refund
 }
 
 func (h *Service) ConfirmFulfillment(ctx context.Context, appID, id string) error {
+	return h.ConfirmFulfillmentAs(ctx, appID, id, appID)
+}
+
+func (h *Service) ConfirmFulfillmentAs(ctx context.Context, appID, id, actor string) error {
 	return h.Store.WithPayment(ctx, id, func(tx pgx.Tx, p *domain.Payment) error {
 		if p.ApplicationID != appID {
 			return Forbidden
@@ -387,7 +391,7 @@ func (h *Service) ConfirmFulfillment(ctx context.Context, appID, id string) erro
 		if err := store.Schedule(ctx, tx, p.ID, now); err != nil {
 			return err
 		}
-		return store.Audit(ctx, tx, appID, "fulfillment.confirmed", p.ID, map[string]any{})
+		return store.Audit(ctx, tx, actor, "fulfillment.confirmed", p.ID, map[string]any{})
 	})
 }
 

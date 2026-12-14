@@ -62,10 +62,10 @@ func onboardingFixture(t *testing.T) (*Service, *testOnboarding, string, string,
 		t.Fatal("must opt in", err)
 	}
 	policy := OnboardingPolicy{Connection: "partner", Enabled: true, Rules: []Industry{{Name: "测试行业", SettlementID: "123"}}}
-	if err := h.SaveOnboardingPolicy(ctx, app, policy); err != nil {
+	if err := h.SaveOnboardingPolicy(ctx, "test-operator", app, policy); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.SaveOnboardingPolicy(ctx, app, policy); err == nil {
+	if err := h.SaveOnboardingPolicy(ctx, "test-operator", app, policy); err == nil {
 		t.Fatal("stale policy accepted")
 	}
 	var b bytes.Buffer

@@ -56,7 +56,7 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request, query string, args
 
 func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/session", s.admin(func(w http.ResponseWriter, r *http.Request) error {
-		return jsonResponse(w, 200, map[string]string{"environment": s.Config.Environment, "provider": s.Config.Provider, "actor": "admin"})
+		return jsonResponse(w, 200, map[string]string{"environment": s.Config.Environment, "provider": s.Config.Provider, "actor": adminActor(r), "role": principal(r).Role})
 	}))
 	mux.HandleFunc("GET /admin/overview", s.admin(s.overview))
 	mux.HandleFunc("GET /admin/connections", s.admin(func(w http.ResponseWriter, r *http.Request) error {
@@ -74,7 +74,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		out, err := s.Hub.CreateApplication(r.Context(), "admin", in)
+		out, err := s.Hub.CreateApplication(r.Context(), adminActor(r), in)
 		if err != nil {
 			return err
 		}
@@ -89,13 +89,13 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		if err := s.Hub.UpdateApplication(r.Context(), "admin", r.PathValue("id"), in.Name, in.WebhookURL, in.Active); err != nil {
+		if err := s.Hub.UpdateApplication(r.Context(), adminActor(r), r.PathValue("id"), in.Name, in.WebhookURL, in.Active); err != nil {
 			return err
 		}
 		return jsonResponse(w, 200, map[string]bool{"saved": true})
 	}))
 	mux.HandleFunc("POST /admin/applications/{id}/rotate-key", s.admin(func(w http.ResponseWriter, r *http.Request) error {
-		key, err := s.Hub.RotateApplicationKey(r.Context(), "admin", r.PathValue("id"))
+		key, err := s.Hub.RotateApplicationKey(r.Context(), adminActor(r), r.PathValue("id"))
 		if err != nil {
 			return err
 		}
@@ -114,7 +114,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		if err := s.Hub.LinkMerchant(r.Context(), "admin", in.ApplicationID, in.MerchantID, in.CanRefund, in.Active); err != nil {
+		if err := s.Hub.LinkMerchant(r.Context(), adminActor(r), in.ApplicationID, in.MerchantID, in.CanRefund, in.Active); err != nil {
 			return err
 		}
 		return jsonResponse(w, 200, map[string]bool{"saved": true})
@@ -130,7 +130,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if m.ID != "" {
 			return hub.Bad("新增商家不能指定 ID")
 		}
-		saved, err := s.Hub.SaveMerchant(r.Context(), "admin", m)
+		saved, err := s.Hub.SaveMerchant(r.Context(), adminActor(r), m)
 		if err != nil {
 			return err
 		}
@@ -142,7 +142,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 			return err
 		}
 		m.ID = r.PathValue("id")
-		saved, err := s.Hub.SaveMerchant(r.Context(), "admin", m)
+		saved, err := s.Hub.SaveMerchant(r.Context(), adminActor(r), m)
 		if err != nil {
 			return err
 		}
@@ -170,7 +170,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		if err := s.Hub.VerifyMerchant(r.Context(), "admin", in.ApplicationID, r.PathValue("id")); err != nil {
+		if err := s.Hub.VerifyMerchant(r.Context(), adminActor(r), in.ApplicationID, r.PathValue("id")); err != nil {
 			return err
 		}
 		return jsonResponse(w, 200, map[string]bool{"verified": true})
@@ -183,7 +183,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &a); err != nil {
 			return err
 		}
-		saved, err := s.Hub.CreateAgreement(r.Context(), "admin", a)
+		saved, err := s.Hub.CreateAgreement(r.Context(), adminActor(r), a)
 		if err != nil {
 			return err
 		}
@@ -204,7 +204,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return err
 		}
-		if err = s.Hub.ConfirmFulfillment(r.Context(), p.ApplicationID, p.ID); err != nil {
+		if err = s.Hub.ConfirmFulfillmentAs(r.Context(), p.ApplicationID, p.ID, adminActor(r)); err != nil {
 			return err
 		}
 		return jsonResponse(w, 202, map[string]bool{"accepted": true})
@@ -213,7 +213,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		return s.list(w, r, `SELECT o.body||jsonb_build_object('merchant_name',m.name,'business_order_no',p.business_order_no) FROM money_operations o JOIN payment_intents p ON p.id=o.payment_id JOIN merchants m ON m.id=p.merchant_id WHERE ($1='' OR o.kind=$1) AND ($2='' OR o.status=$2) ORDER BY o.created_at DESC,o.id`, r.URL.Query().Get("kind"), r.URL.Query().Get("status"))
 	}))
 	mux.HandleFunc("POST /admin/operations/{id}/query", s.admin(func(w http.ResponseWriter, r *http.Request) error {
-		if err := s.Hub.RefreshOperation(r.Context(), "admin", r.PathValue("id")); err != nil {
+		if err := s.Hub.RefreshOperation(r.Context(), adminActor(r), r.PathValue("id")); err != nil {
 			return err
 		}
 		return jsonResponse(w, 200, map[string]bool{"queried": true})
@@ -225,7 +225,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		if err := s.Hub.RetryOperation(r.Context(), "admin", r.PathValue("id"), in.Reason); err != nil {
+		if err := s.Hub.RetryOperation(r.Context(), adminActor(r), r.PathValue("id"), in.Reason); err != nil {
 			return err
 		}
 		return jsonResponse(w, 202, map[string]bool{"accepted": true})
@@ -244,7 +244,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 			return err
 		}
 		if err = s.Hub.Store.Tx(r.Context(), func(tx pgx.Tx) error {
-			return store.Audit(r.Context(), tx, "admin", "refund.manually_requested", o.ID, map[string]any{"amount": in.Amount})
+			return store.Audit(r.Context(), tx, adminActor(r), "refund.manually_requested", o.ID, map[string]any{"amount": in.Amount})
 		}); err != nil {
 			return err
 		}
@@ -264,14 +264,14 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		ids, err := s.Hub.CreateReconciliation(r.Context(), "admin", in.MerchantID, in.BillDate)
+		ids, err := s.Hub.CreateReconciliation(r.Context(), adminActor(r), in.MerchantID, in.BillDate)
 		if err != nil {
 			return err
 		}
 		return jsonResponse(w, 202, map[string]any{"run_ids": ids})
 	}))
 	mux.HandleFunc("POST /admin/reconciliation-runs/{id}/retry", s.admin(func(w http.ResponseWriter, r *http.Request) error {
-		if err := s.Hub.RetryReconciliation(r.Context(), "admin", r.PathValue("id")); err != nil {
+		if err := s.Hub.RetryReconciliation(r.Context(), adminActor(r), r.PathValue("id")); err != nil {
 			return err
 		}
 		return jsonResponse(w, 202, map[string]bool{"accepted": true})
@@ -296,7 +296,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		if err := decode(r, &in); err != nil {
 			return err
 		}
-		if err := s.Hub.ResolveDifference(r.Context(), "admin", r.PathValue("id"), in.Resolution); err != nil {
+		if err := s.Hub.ResolveDifference(r.Context(), adminActor(r), r.PathValue("id"), in.Resolution); err != nil {
 			return err
 		}
 		return jsonResponse(w, 200, map[string]bool{"resolved": true})
@@ -305,7 +305,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 		return s.list(w, r, "SELECT to_jsonb(o)-'webhook_secret'-'lease_id'-'lease_until' FROM outbox o ORDER BY created_at DESC,id")
 	}))
 	mux.HandleFunc("POST /admin/outbox/{id}/retry", s.admin(func(w http.ResponseWriter, r *http.Request) error {
-		if err := s.Hub.RetryOutbox(r.Context(), "admin", r.PathValue("id")); err != nil {
+		if err := s.Hub.RetryOutbox(r.Context(), adminActor(r), r.PathValue("id")); err != nil {
 			return err
 		}
 		return jsonResponse(w, 202, map[string]bool{"accepted": true})
@@ -337,7 +337,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 				if err := store.Schedule(r.Context(), tx, p.ID, time.Now()); err != nil {
 					return err
 				}
-				return store.Audit(r.Context(), tx, "admin", "mock.channel_payment_completed", p.ID, map[string]any{"mock": true})
+				return store.Audit(r.Context(), tx, adminActor(r), "mock.channel_payment_completed", p.ID, map[string]any{"mock": true})
 			}); err != nil {
 				return err
 			}

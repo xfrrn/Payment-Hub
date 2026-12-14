@@ -25,7 +25,7 @@ export function Reconciliation() {
   const download = async (id: string, kind: string) => {
     try {
       const response = await fetch(`/admin/reconciliation-runs/${id}/bills/${kind}`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         redirect: 'error',
       });
       if (!response.ok) throw new Error('账单尚未下载或无访问权限');

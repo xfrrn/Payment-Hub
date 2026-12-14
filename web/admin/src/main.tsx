@@ -1,11 +1,15 @@
-import { StrictMode, useCallback, useState, type FormEvent, type ReactNode } from 'react';
+import { StrictMode, useCallback, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Modal, SessionContext, type Session } from './common';
 import { Dashboard } from './dashboard';
 import { Operations, OrderDetail, Payments } from './payments';
 import { Agreements, Applications, Connections, Merchants } from './settings';
 import { AuditLog, Notifications, Reconciliation } from './finance';
+import { Login, home, visible, roleLabels, type SessionInfo } from './login';
+import { OnboardingProgress } from './progress';
 import './style.css';
+
+const proofSent = Symbol('proofSent');
 
 const navigation = [
   {
@@ -21,6 +25,7 @@ const navigation = [
     label: '接入配置',
     items: [
       ['merchants', '商家接入'],
+      ['onboarding', '进件与签约'],
       ['applications', '应用管理'],
       ['connections', '渠道账户'],
       ['agreements', '服务费协议'],
@@ -44,8 +49,8 @@ interface Action {
 
 function App() {
   const [token, setToken] = useState('');
-  const [sessionInfo, setSessionInfo] = useState({ environment: '', provider: '' });
-  const readOnly = sessionInfo.provider === 'disabled';
+  const [sessionInfo, setSessionInfo] = useState<SessionInfo>();
+  const readOnly = sessionInfo?.provider === 'disabled' || sessionInfo?.role === 'viewer';
   const [view, setView] = useState('overview');
   const [revision, setRevision] = useState(0);
   const [order, setOrder] = useState('');
@@ -53,25 +58,32 @@ function App() {
   const [notice, setNotice] = useState<{ message: string; error: boolean }>();
   const [action, setAction] = useState<Action>();
   const [busy, setBusy] = useState(false);
-  const [loginError, setLoginError] = useState('');
+  const [sent, setSent] = useState(false);
   const notify = useCallback((message: string, error = false) => setNotice({ message, error }), []);
   const changed = useCallback(() => setRevision((n) => n + 1), []);
   const request = useCallback(
     async <T,>(path: string, init: RequestInit = {}, confirmation?: string): Promise<T> => {
       const headers = new Headers(init.headers);
-      headers.set('Authorization', `Bearer ${token}`);
+      if (token) headers.set('Authorization', `Bearer ${token}`);
       if (init.body) headers.set('Content-Type', 'application/json');
-      if (confirmation) headers.set('X-Admin-Confirmation', confirmation);
+      headers.set('X-Hub-Request', '1');
+      const send = !token && confirmation === 'send-proof';
+      if (send) headers.set('X-Hub-Proof', 'send');
+      else if (confirmation) headers.set('X-Admin-Confirmation', confirmation);
       const response = await fetch(path, { ...init, headers, redirect: 'error' });
       const data = await response.json();
       if (!response.ok) {
         if (response.status === 401) {
-          setToken('');
+          location.replace('/?login=expired');
           setAction(undefined);
           setActionError('');
           setOrder('');
         }
         throw new Error(data.error?.message || `请求失败（HTTP ${response.status}）`);
+      }
+      if (send) {
+        if (!data.sent) throw new Error('验证码发送失败。');
+        throw proofSent;
       }
       return data as T;
     },
@@ -80,95 +92,65 @@ function App() {
   const mutate = useCallback(
     (title: string, detail: ReactNode, run: (confirmation: string) => Promise<void>) => {
       if (readOnly) {
-        notify('支付渠道尚未启用，当前只能查看数据。', true);
+        notify('当前仅可查看数据。', true);
         return;
       }
       setActionError('');
+      setSent(false);
       setAction({ title, detail, run });
     },
     [readOnly, notify],
   );
   const closeOrder = useCallback(() => setOrder(''), []);
-  const context: Session = { token, request, mutate, notify, revision, changed };
-  const login = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const key = String(form.get('token'));
-    setBusy(true);
-    setLoginError('');
+  const onLogin = useCallback((info: SessionInfo, key: string) => {
+    setSessionInfo(info);
+    setToken(key);
+    setView(home(info.role));
+  }, []);
+  if (!sessionInfo) return <Login onLogin={onLogin} />;
+  const context: Session = {
+    token,
+    role: sessionInfo.role,
+    request,
+    mutate,
+    notify,
+    revision,
+    changed,
+  };
+  const signOut = async () => {
     try {
-      const response = await fetch('/admin/session', {
-        headers: { Authorization: `Bearer ${key}` },
-        redirect: 'error',
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message || '管理令牌无效');
-      setToken(key);
-      setSessionInfo(result);
-    } catch (error) {
-      setLoginError((error as Error).message);
-    } finally {
-      setBusy(false);
+      if (!token) {
+        const result = await fetch('/auth/logout', {
+          method: 'POST',
+          redirect: 'error',
+          headers: { 'X-Hub-Request': '1' },
+        });
+        if (!result.ok) throw new Error();
+      }
+      location.replace('/');
+    } catch {
+      notify('未能退出支付中心，请检查网络并重试。', true);
     }
   };
-  if (!token)
-    return (
-      <div className="login-shell">
-        <div className="login-brand">
-          <span className="wordmark">Payment Hub</span>
-          <span>统一支付中心</span>
-          <p>
-            商家独立收款
-            <br />
-            资金事实逐笔可核验
-          </p>
-        </div>
-        <main className="login-main">
-          <form className="login-form" onSubmit={login}>
-            <h1>进入支付工作台</h1>
-            <p>使用现有后台代理或部署环境提供的管理令牌。</p>
-            <label className="field">
-              <span>管理令牌</span>
-              <input
-                name="token"
-                type="password"
-                required
-                minLength={32}
-                autoComplete="off"
-                autoFocus
-                placeholder="输入 ADMIN_TOKEN"
-              />
-            </label>
-            {loginError && (
-              <p className="error-text" role="alert">
-                {loginError}
-              </p>
-            )}
-            <button className="primary" disabled={busy}>
-              {busy ? '正在验证…' : '进入工作台'}
-            </button>
-            <small>令牌仅保存在当前页面内存，关闭页面后需重新验证。</small>
-          </form>
-        </main>
-      </div>
-    );
   const tabs = (
     <nav className="workspace-tabs" aria-label="主要导航">
       {navigation.map((group) => (
         <div className="nav-group" key={group.label}>
-          {group.items.map(([key, label]) => (
-            <button
-              key={key}
-              className={view === key ? 'nav-item active' : 'nav-item'}
-              aria-current={view === key ? 'page' : undefined}
-              onClick={() => {
-                setView(key);
-                setNotice(undefined);
-              }}
-            >
-              {label}
-            </button>
-          ))}
+          {group.items
+            .filter(([key]) => visible(sessionInfo.role, key))
+            .map(([key, label]) => (
+              <button
+                key={key}
+                className={view === key ? 'nav-item active' : 'nav-item'}
+                aria-current={view === key ? 'page' : undefined}
+                onClick={() => {
+                  setView(key);
+                  setNotice(undefined);
+                }}
+              >
+                {label}
+              </button>
+            ))}
         </div>
       ))}
     </nav>
@@ -182,28 +164,25 @@ function App() {
             href="#overview"
             onClick={(e) => {
               e.preventDefault();
-              setView('overview');
+              setView(home(sessionInfo.role));
             }}
           >
             <span className="wordmark">Payment Hub</span>
             <span>统一支付中心</span>
           </a>
           <div>
+            <span>{roleLabels[sessionInfo.role]}</span>
             <span className="environment">
-              {readOnly ? '支付未启用' : sessionInfo.provider === 'mock' ? 'Mock 开发环境' : '微信普通服务商'}
+              {sessionInfo.provider === 'disabled'
+                ? '支付未启用'
+                : sessionInfo.provider === 'mock'
+                  ? 'Mock 开发环境'
+                  : '微信普通服务商'}
             </span>
             <button className="text-button" onClick={changed}>
               刷新数据
             </button>
-            <button
-              className="text-button"
-              onClick={() => {
-                setToken('');
-                setOrder('');
-                setAction(undefined);
-                setNotice(undefined);
-              }}
-            >
+            <button className="text-button" onClick={signOut}>
               退出
             </button>
           </div>
@@ -212,7 +191,11 @@ function App() {
           {readOnly && (
             <div className="demo-notice" role="status">
               <strong>只读模式</strong>
-              <span>尚未启用微信支付。商户进件、签约和交易已关闭。</span>
+              <span>
+                {sessionInfo.provider === 'disabled'
+                  ? '尚未启用微信支付。商户进件、签约和交易已关闭。'
+                  : '当前账号仅可查看数据。'}
+              </span>
             </div>
           )}
           {sessionInfo.provider === 'mock' && (
@@ -241,6 +224,7 @@ function App() {
             <Operations key={view} kind={view} openOrder={setOrder} />
           )}
           {view === 'merchants' && <Merchants />}
+          {view === 'onboarding' && <OnboardingProgress />}
           {view === 'applications' && <Applications />}
           {view === 'agreements' && <Agreements />}
           {view === 'connections' && <Connections />}
@@ -279,21 +263,45 @@ function App() {
           >
             {actionError && (
               <p className="form-error" role="alert">
-                {actionError}。请核对确认令牌或输入后重试；资金结果不明时先查原单。
+                {actionError}
               </p>
             )}
             <label className="field">
-              <span>敏感操作确认令牌</span>
+              <span>{token ? '开发环境确认令牌' : '短信验证码'}</span>
               <input
                 name="confirmation"
-                type="password"
-                autoComplete="off"
+                type={token ? 'password' : 'text'}
+                autoComplete={token ? 'off' : 'one-time-code'}
+                inputMode={token ? 'text' : 'numeric'}
+                pattern={token ? undefined : '[0-9]{6}'}
                 required
-                minLength={32}
+                minLength={token ? 32 : 6}
+                maxLength={token ? undefined : 6}
                 disabled={busy}
               />
-              <small>使用独立的 ADMIN_CONFIRMATION_TOKEN，操作将记录到审计日志。</small>
+              <small>仅确认上方操作。操作人和结果将记录到审计日志。</small>
             </label>
+            {!token && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setActionError('');
+                  try {
+                    await action.run('send-proof');
+                  } catch (error) {
+                    if (error === proofSent) setSent(true);
+                    else setActionError((error as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                {sent ? '重新发送验证码' : '获取验证码'}
+              </button>
+            )}
+            {sent && <p role="status">已发至当前总部账号绑定的手机号。</p>}
             <div className="form-footer">
               <button type="button" disabled={busy} onClick={() => setAction(undefined)}>
                 取消

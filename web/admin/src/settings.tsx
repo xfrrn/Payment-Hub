@@ -334,7 +334,7 @@ const flags = [
 ] as const;
 
 export function Merchants() {
-  const { request, mutate, changed, notify } = useSession();
+  const { request, mutate, changed, notify, role } = useSession();
   const [editing, setEditing] = useState<Merchant | 'new'>();
   const [inspect, setInspect] = useState<Merchant>();
   const connections = useResource<{ items: Binding[] }>('/admin/connections');
@@ -344,7 +344,7 @@ export function Merchants() {
       <Heading
         title="商家接入"
         description="分别核验能否收款、能否收取服务费；每个特约商户建立自己的接收关系。"
-        action={
+        action={role === 'super_admin' &&
           <button className="primary" onClick={() => setEditing('new')}>
             录入商家
           </button>
@@ -387,9 +387,9 @@ export function Merchants() {
                           <button className="text-button" onClick={() => setInspect(m)}>
                             接入检查
                           </button>
-                          <button className="text-button" onClick={() => setEditing(m)}>
+                          {role === 'super_admin' && <button className="text-button" onClick={() => setEditing(m)}>
                             配置
-                          </button>
+                          </button>}
                         </div>
                       </td>
                     </tr>

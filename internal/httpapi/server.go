@@ -24,6 +24,7 @@ import (
 type Server struct {
 	Hub    *hub.Service
 	Config config.Config
+	logins *adminLogins
 }
 type handler func(http.ResponseWriter, *http.Request) error
 type contextKey int
@@ -86,19 +87,6 @@ func (s *Server) app(fn handler) http.HandlerFunc {
 			return &hub.Error{Status: 401, Message: "应用凭证无效、停用或环境不匹配"}
 		}
 		return fn(w, r.WithContext(context.WithValue(r.Context(), appKey, id)))
-	})
-}
-
-func (s *Server) admin(fn handler) http.HandlerFunc {
-	return s.wrap(func(w http.ResponseWriter, r *http.Request) error {
-		key, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || !security.Equal(key, s.Config.AdminToken) {
-			return &hub.Error{Status: 401, Message: "管理员凭证无效"}
-		}
-		if r.Method != "GET" && !security.Equal(r.Header.Get("X-Admin-Confirmation"), s.Config.ConfirmationToken) {
-			return &hub.Error{Status: 403, Message: "敏感操作需要独立的确认令牌"}
-		}
-		return fn(w, r)
 	})
 }
 
@@ -219,6 +207,7 @@ func (s *Server) Handler() http.Handler {
 		w.WriteHeader(204)
 		return nil
 	}))
+	s.authRoutes(mux)
 	s.adminRoutes(mux)
 	s.onboardingRoutes(mux)
 	mux.HandleFunc("GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "api/openapi.yaml") })
@@ -228,7 +217,8 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
-		if s.Config.Provider == config.ProviderDisabled &&
+		loginOnly := r.Method == http.MethodPost && (r.URL.Path == "/auth/callback" || r.URL.Path == "/auth/logout")
+		if s.Config.Provider == config.ProviderDisabled && !loginOnly &&
 			((r.Method != http.MethodGet && r.Method != http.MethodHead) ||
 				strings.HasPrefix(r.URL.Path, "/v1/") || strings.HasPrefix(r.URL.Path, "/callbacks/")) {
 			_ = jsonResponse(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]string{
@@ -253,7 +243,7 @@ func (s *Server) Handler() http.Handler {
 }
 
 func (s *Server) static(w http.ResponseWriter, r *http.Request) {
-	if strings.HasPrefix(r.URL.Path, "/admin/") || strings.HasPrefix(r.URL.Path, "/v1/") || strings.HasPrefix(r.URL.Path, "/callbacks/") {
+	if strings.HasPrefix(r.URL.Path, "/auth/") || strings.HasPrefix(r.URL.Path, "/admin/") || strings.HasPrefix(r.URL.Path, "/v1/") || strings.HasPrefix(r.URL.Path, "/callbacks/") {
 		http.NotFound(w, r)
 		return
 	}

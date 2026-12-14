@@ -268,15 +268,42 @@ paths:
       responses:
         '204': {description: Durably accepted or duplicate}
         '400': {description: Invalid signature or resource}
+  /auth/start:
+    get:
+      security: []
+      summary: 从给定登录方式发起总部认证
+      parameters:
+        - {name: mode, in: query, schema: {type: string, enum: [sso, password, sms]}}
+      responses:
+        '303': {description: 跳转到固定的总部验证页面}
+  /auth/logout:
+    post:
+      security: [{AdminSession: [], HubRequest: []}]
+      summary: 同源注销支付会话
+      responses:
+        '200': {description: 已注销}
+  /admin/session:
+    get:
+      security: [{AdminSession: []}, {AdminToken: []}]
+      summary: 查询当前支付角色、操作人及渠道状态
+      responses:
+        '200': {description: 当前管理会话}
+        '401': {description: 需要重新登录}
+  /admin/onboardings:
+    get:
+      security: [{AdminSession: []}, {AdminToken: []}]
+      summary: 仅查询商家进件及签约进度
+      responses:
+        '200': {description: 商家简称、业务应用、进件状态及更新时间}
   /admin/overview:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 基于不可变资金事实的总览
       responses:
         '200': {description: Metrics and daily facts}
   /admin/payments:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 查询支付订单
       parameters:
         - $ref: '#/components/parameters/Page'
@@ -288,34 +315,34 @@ paths:
         '200': {description: Paged payment list}
   /admin/merchants:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 商家账户与授权列表
       responses:
         '200': {description: Paged merchants}
     post:
-      security: [{AdminToken: [], AdminConfirmation: []}]
+      security: [{AdminSession: [], HubRequest: [], AdminConfirmation: []}, {AdminToken: [], AdminConfirmation: []}]
       summary: 手工录入商家（字段见管理台及接入文档）
       responses:
         '201': {description: Merchant saved}
   /admin/agreements:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 不可覆盖的收费协议历史
       responses:
         '200': {description: Paged agreements}
     post:
-      security: [{AdminToken: [], AdminConfirmation: []}]
+      security: [{AdminSession: [], HubRequest: [], AdminConfirmation: []}, {AdminToken: [], AdminConfirmation: []}]
       summary: 新建收费协议版本
       responses:
         '201': {description: New immutable agreement version}
   /admin/applications:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 应用列表，不返回密钥
       responses:
         '200': {description: Paged applications}
     post:
-      security: [{AdminToken: [], AdminConfirmation: []}]
+      security: [{AdminSession: [], HubRequest: [], AdminConfirmation: []}, {AdminToken: [], AdminConfirmation: []}]
       summary: 创建应用并仅一次返回应用凭证与独立 Webhook 密钥
       responses:
         '201': {description: Application and one-time credentials}
@@ -323,7 +350,7 @@ paths:
     parameters:
       - $ref: '#/components/parameters/ID'
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 查询应用的服务商连接和进件行业
       responses:
         '200':
@@ -332,7 +359,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/OnboardingPolicy'}
     put:
-      security: [{AdminToken: [], AdminConfirmation: []}]
+      security: [{AdminSession: [], HubRequest: [], AdminConfirmation: []}, {AdminToken: [], AdminConfirmation: []}]
       summary: 按版本设置应用的进件资格和结算规则
       requestBody:
         required: true
@@ -344,32 +371,34 @@ paths:
         '409': {$ref: '#/components/responses/Conflict'}
   /admin/reconciliation-runs:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 对账任务与结果列表
       responses:
         '200': {description: Paged reconciliation runs}
     post:
-      security: [{AdminToken: [], AdminConfirmation: []}]
+      security: [{AdminSession: [], HubRequest: [], AdminConfirmation: []}, {AdminToken: [], AdminConfirmation: []}]
       summary: 对过去 90 天的某商家创建账单核验任务
       responses:
         '202': {description: Run IDs for original merchant accounts}
   /admin/outbox:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 业务事件投递状态（不含签名密钥）
       responses:
         '200': {description: Paged deliveries}
   /admin/audit:
     get:
-      security: [{AdminToken: []}]
+      security: [{AdminSession: []}, {AdminToken: []}]
       summary: 不可覆盖的操作审计
       responses:
         '200': {description: Paged audit log}
 components:
   securitySchemes:
     ApplicationKey: {type: http, scheme: bearer, description: 应用服务端凭证，按环境和商家范围隔离}
-    AdminToken: {type: http, scheme: bearer, description: 由现有受信后台代理或部署管理员持有}
-    AdminConfirmation: {type: apiKey, in: header, name: X-Admin-Confirmation, description: 独立的敏感操作确认令牌}
+    AdminSession: {type: apiKey, in: cookie, name: __Host-hub-session, description: 生产总部登录后的支付管理会话}
+    HubRequest: {type: apiKey, in: header, name: X-Hub-Request, description: 支付管理台同源请求标记}
+    AdminToken: {type: http, scheme: bearer, description: 仅在未配置总部登录时由受信后台代理持有}
+    AdminConfirmation: {type: apiKey, in: header, name: X-Admin-Confirmation, description: 本次操作的短信验证码或独立服务端确认令牌}
   parameters:
     OnboardingScope: {name: scope, in: path, required: true, schema: {type: string, pattern: '^[a-f0-9]{64}$'}, description: 业务服务端计算的商户和小程序申请范围}
     ID: {name: id, in: path, required: true, schema: {type: string}}

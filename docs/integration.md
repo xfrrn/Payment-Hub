@@ -48,7 +48,11 @@ Go 使用 `paymenthub.VerifyWebhook(secret, request.Header, rawBody, time.Now())
 
 ## 管理 API
 
-管理 API 由现有受信后台代理，或由部署管理员操作独立管理台。**它不是商家浏览器的支付 API。** 读请求使用 `ADMIN_TOKEN`；所有写请求还必须发送 `X-Admin-Confirmation: <ADMIN_CONFIRMATION_TOKEN>`。管理台令牌仅保存在页面内存，不写入 LocalStorage。
+生产管理 API 仅供支付中心使用。启用总部登录后，`GET /auth/start` 写入临时 HttpOnly 验证 Cookie，仅向固定总部源发出 S256 挑战。总部核验当前账号后将 60 秒一次性授权码通过表单 POST 到 `/auth/callback`。Hub 校验来源，并使用专用服务端密钥和浏览器证明换取仅能复核身份的授权。禁止记录请求正文、Cookie、授权头及验证码。角色配置见[总部账号一键登录](../README.md#总部账号一键登录)。
+
+后续请求使用仅限本站的 Secure、HttpOnly 会话 Cookie。每次请求校验支付角色及当前总部账号有效性。服务端验证失败时拒绝请求。`POST /auth/logout` 及管理写请求均要求同源与 `X-Hub-Request: 1`。仅给本次操作发送短信时携带 `X-Hub-Proof: send`，此时不执行业务。执行时移除发送头并用 `X-Admin-Confirmation` 提交验证码。验证码绑定当前会话、HTTP 方法、目标、幂等键及正文，消费成功后不可复用。只读部署不发送操作短信。
+
+未配置总部登录时，独立服务端代理使用 `ADMIN_TOKEN`，写操作额外使用 `ADMIN_CONFIRMATION_TOKEN`。仅 development 管理台允许本地令牌调试。
 
 | 路径 | 能力 |
 |---|---|
@@ -102,4 +106,4 @@ Go 使用 `paymenthub.VerifyWebhook(secret, request.Header, rawBody, time.Now())
 
 用真实商家从小额开始，逐项核对：商家独立小程序下单、实际收款商户、平台接收方、当前比例、成功分账接收人、剩余资金解冻、先退佣及先退款两种条件、重复通知、查询补偿、部分和全额退款、次日交易与分账账单。
 
-现有用户认证 / 管理员角色的具体接口及旧订单迁移数据未包含在本工作区。接入前由原后台持有管理令牌并执行原有用户与组织授权。切换按应用进行，旧交易由原资金执行系统继续处理，不让新旧 Worker 同时重试。
+商家原后台仍负责原有用户和组织授权。切换按应用进行，旧交易由原资金执行系统继续处理，不让新旧 Worker 同时重试。

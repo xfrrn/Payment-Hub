@@ -66,6 +66,7 @@ export function cents(value: string): number {
 
 export interface Session {
   token: string;
+  role: string;
   request: <T>(path: string, init?: RequestInit, confirmation?: string) => Promise<T>;
   mutate: (title: string, detail: ReactNode, run: (confirmation: string) => Promise<void>) => void;
   notify: (message: string, error?: boolean) => void;
