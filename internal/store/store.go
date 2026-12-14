@@ -137,17 +137,23 @@ func Merchant(ctx context.Context, q Queryer, id string, lock bool) (domain.Merc
 }
 
 func Agreement(ctx context.Context, q Queryer, appID, merchantID string) (domain.Agreement, error) {
+	return AgreementAt(ctx, q, appID, merchantID, time.Time{})
+}
+
+func AgreementAt(ctx context.Context, q Queryer, appID, merchantID string, at time.Time) (domain.Agreement, error) {
 	var a domain.Agreement
 	var b []byte
-	err := q.QueryRow(ctx, `SELECT body FROM merchant_agreements WHERE application_id=$1 AND merchant_id=$2 AND effective_at<=now() ORDER BY effective_at DESC,version DESC LIMIT 1`, appID, merchantID).Scan(&b)
+	err := q.QueryRow(ctx, `SELECT body FROM merchant_agreements WHERE application_id=$1 AND merchant_id=$2 AND effective_at<=COALESCE($3,now()) ORDER BY effective_at DESC,version DESC LIMIT 1`, appID, merchantID, nullableTime(at)).Scan(&b)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return a, nil
 	}
 	if err != nil {
 		return a, err
 	}
-	err = json.Unmarshal(b, &a)
-	return a, err
+	if err = json.Unmarshal(b, &a); err != nil {
+		return a, err
+	}
+	return ResolveFees(ctx, q, a, at)
 }
 
 func App(ctx context.Context, q Queryer, id string) (domain.Application, error) {

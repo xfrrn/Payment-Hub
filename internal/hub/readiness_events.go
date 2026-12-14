@@ -38,19 +38,21 @@ func (h *Service) readinessEvents(ctx context.Context, tx pgx.Tx, merchantID str
 		return err
 	}
 	for _, a := range targets {
-		agreement, err := store.Agreement(ctx, tx, a.id, merchantID)
+		// A newly accepted agreement can be newer than the transaction timestamp.
+		now := time.Now().UTC()
+		agreement, err := store.AgreementAt(ctx, tx, a.id, merchantID, now)
 		if err != nil {
 			return err
 		}
-		now := time.Now().UTC()
 		readiness := domain.Ready(m, agreement, now)
+		readiness.CanRefund = a.refund && a.access && a.appActive && (m.Binding.Provider == "mock" || m.APIRefundAuthorized)
 		if !a.appActive || !a.access {
 			readiness.CanAcceptPayment = false
 			readiness.CanCollectServiceFee = false
 			readiness.Checks = append(readiness.Checks, domain.Check{Code: "application_access", Label: "应用商家权限有效", Passed: false, Scope: "payment"})
 		}
 		id := domain.NewID("evt")
-		body, err := json.Marshal(map[string]any{"id": id, "type": "merchant.readiness_changed", "version": "2026-01", "occurred_at": now, "data": map[string]any{"application_id": a.id, "merchant_id": merchantID, "merchant_revision": m.Revision, "agreement_version": agreement.Version, "can_refund": a.refund && a.access && a.appActive, "readiness": readiness}})
+		body, err := json.Marshal(map[string]any{"id": id, "type": "merchant.readiness_changed", "version": "2026-01", "occurred_at": now, "data": map[string]any{"application_id": a.id, "merchant_id": merchantID, "merchant_revision": m.Revision, "agreement_version": agreement.Version, "can_refund": readiness.CanRefund, "readiness": readiness}})
 		if err != nil {
 			return err
 		}

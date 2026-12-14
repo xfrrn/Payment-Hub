@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { FeeSettings } from './fees';
 import { OnboardingSettings } from './onboarding';
 import {
   Badge,
@@ -328,6 +329,7 @@ const flags = [
   ['payment_enabled', '支付产品已开通'],
   ['split_product_enabled', '分账产品已开通'],
   ['split_authorized', '商家已授权分账'],
+  ['auto_verify', '自动查询微信分账授权并登记协议接收方'],
   ['return_authorized', '接收方已同意回退'],
   ['api_refund_authorized', '商家已授权服务商 API 退款'],
   ['risk_blocked', '存在阻断交易的风险限制'],
@@ -381,7 +383,16 @@ export function Merchants() {
                       <td>
                         {m.verified_at ? `${(m.max_ratio_bp / 100).toFixed(2)}%` : '尚未核验'}
                       </td>
-                      <td>{date(m.verified_at)}</td>
+                      <td>
+                        {date(m.verified_at)}
+                        {m.auto_verify && (
+                          <small>
+                            {!m.verified_at || Date.now() - Date.parse(m.verified_at) > 86400000
+                              ? '自动核验待通过'
+                              : '已启用自动复核'}
+                          </small>
+                        )}
+                      </td>
                       <td>
                         <div className="row-actions">
                           <button className="text-button" onClick={() => setInspect(m)}>
@@ -428,6 +439,10 @@ export function Merchants() {
                     ['收款特约商户', input.binding.sub_mchid],
                     ['商家 AppID', input.binding.sub_appid],
                     ['服务商连接', input.binding.connection_id],
+                    [
+                      '自动核验分账',
+                      fd.has('auto_verify') ? '已启用，按微信结果更新授权状态' : '未启用',
+                    ],
                     ['分账授权', fd.has('split_authorized') ? '已授权' : '未授权'],
                     ['风险限制', fd.has('risk_blocked') ? '阻止新交易' : '无阻断'],
                     [
@@ -664,7 +679,7 @@ function ReadinessDialog({ merchant, onClose }: { merchant: Merchant; onClose: (
   );
 }
 
-export function Agreements() {
+export function Agreements({ readOnly = false }: { readOnly?: boolean }) {
   const { request, mutate, changed, notify } = useSession();
   const [creating, setCreating] = useState(false);
   const [mode, setMode] = useState('REQUIRED_SPLIT');
@@ -676,11 +691,14 @@ export function Agreements() {
         title="服务费协议"
         description="费率、接收账户和退费规则按版本保存，历史订单继续使用原协议快照。"
         action={
-          <button className="primary" onClick={() => setCreating(true)}>
-            新增协议版本
-          </button>
+          !readOnly && (
+            <button className="primary" onClick={() => setCreating(true)}>
+              新增协议版本
+            </button>
+          )
         }
       />
+      <FeeSettings apps={apps.data?.items ?? []} readOnly={readOnly} />
       <Panel title="协议版本记录">
         <ResourceTable<Agreement> path="/admin/agreements">
           {(items) => (
@@ -739,6 +757,11 @@ export function Agreements() {
                 merchant_id: value(fd, 'merchant'),
                 mode,
                 rate_bp: rate,
+                ceiling_bp:
+                  mode === 'REQUIRED_SPLIT' && value(fd, 'ceiling')
+                    ? cents(value(fd, 'ceiling'))
+                    : 0,
+                follow_default: mode === 'REQUIRED_SPLIT' && fd.has('follow'),
                 trigger: value(fd, 'trigger'),
                 delay_seconds: Number(value(fd, 'delay')),
                 receiver_account: mode === 'REQUIRED_SPLIT' ? value(fd, 'receiver') : '',
@@ -761,6 +784,15 @@ export function Agreements() {
                         input.merchant_id,
                     ],
                     ['收费方式', modeName[mode]],
+                    [
+                      '调价范围',
+                      input.ceiling_bp
+                        ? '已获授权至 ' +
+                          (input.ceiling_bp / 100).toFixed(2) +
+                          '%' +
+                          (input.follow_default ? '，跟随默认' : '，单独定价')
+                        : '固定协议',
+                    ],
                     ['服务费率', `${(rate / 100).toFixed(2)}%`],
                     [
                       '接收账户',
@@ -841,6 +873,16 @@ export function Agreements() {
               </Field>
               {mode === 'REQUIRED_SPLIT' && (
                 <>
+                  <Field
+                    label="协议允许的调价上限（%）"
+                    hint="仅已获商家授权才填写，留空为固定协议"
+                  >
+                    <input name="ceiling" inputMode="decimal" />
+                  </Field>
+                  <label className="check">
+                    <input type="checkbox" name="follow" />
+                    商家已同意跟随商城默认费率
+                  </label>
                   <Field label="公司商户接收账号">
                     <input name="receiver" pattern="[0-9]{6,32}" required />
                   </Field>

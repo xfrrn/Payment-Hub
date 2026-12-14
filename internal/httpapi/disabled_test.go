@@ -38,7 +38,7 @@ func TestDisabledProductionIsReadOnly(t *testing.T) {
 	}
 	for _, path := range []string{"/admin/applications", "/admin/merchants", "/v1/payment-intents",
 		"/v1/refunds", "/v1/virtual-payments/launch", "/v1/merchant-onboarding/test",
-		"/v1/merchant-onboarding/test/documents", "/callbacks/test"} {
+		"/v1/merchant-onboarding/test/documents", "/v1/merchant-onboarding/test/accept-fees", "/admin/fee-rules", "/callbacks/test"} {
 		request("POST", path, true, http.StatusServiceUnavailable)
 	}
 	request("GET", "/v1/merchant-onboarding/test", true, http.StatusServiceUnavailable)

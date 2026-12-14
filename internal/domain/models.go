@@ -60,6 +60,7 @@ func (b Binding) Equal(c Binding) bool {
 }
 
 type Merchant struct {
+	AutoVerify          bool       `json:"auto_verify"`
 	ID                  string     `json:"id"`
 	Name                string     `json:"name"`
 	VerifiedLegalName   string     `json:"verified_legal_name,omitempty"`
@@ -83,6 +84,10 @@ type Merchant struct {
 }
 
 type Agreement struct {
+	CeilingBP       int64     `json:"ceiling_bp,omitempty"`
+	FollowDefault   bool      `json:"follow_default,omitempty"`
+	OriginRuleID    string    `json:"origin_rule_id,omitempty"`
+	FeeRuleID       string    `json:"fee_rule_id,omitempty"`
 	ID              string    `json:"id"`
 	ApplicationID   string    `json:"application_id"`
 	MerchantID      string    `json:"merchant_id"`
@@ -98,6 +103,9 @@ type Agreement struct {
 }
 
 func (a Agreement) Validate() error {
+	if a.CeilingBP < 0 || a.CeilingBP > 10000 || a.FollowDefault && a.CeilingBP == 0 || a.CeilingBP != 0 && (a.RateBP > a.CeilingBP || a.Mode != "REQUIRED_SPLIT" || a.Trigger != "AFTER_PAYMENT") {
+		return errors.New("调价须有已约定的费率上限，且只支持支付后分账")
+	}
 	if a.RateBP < 0 || a.RateBP > 10000 || a.DelaySeconds < 0 || a.DelaySeconds > 27*86400 {
 		return errors.New("费率或分账延迟不合法")
 	}
@@ -139,10 +147,14 @@ type Readiness struct {
 }
 
 type ReadinessAgreement struct {
-	ID      string `json:"id"`
-	Version int64  `json:"version"`
-	Mode    string `json:"mode"`
-	Trigger string `json:"trigger"`
+	RateBP        int64  `json:"rate_bp"`
+	CeilingBP     int64  `json:"ceiling_bp,omitempty"`
+	FollowDefault bool   `json:"follow_default"`
+	FeeRuleID     string `json:"fee_rule_id,omitempty"`
+	ID            string `json:"id"`
+	Version       int64  `json:"version"`
+	Mode          string `json:"mode"`
+	Trigger       string `json:"trigger"`
 }
 
 func Ready(m Merchant, a Agreement, now time.Time) Readiness {

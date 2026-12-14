@@ -272,8 +272,17 @@ func (h *Service) WarnDeadlines(ctx context.Context) error {
 }
 
 func (h *Service) RefreshMerchants(ctx context.Context) error {
-	rows, err := h.Store.Pool.Query(ctx, `SELECT m.id,a.application_id FROM merchants m JOIN LATERAL (SELECT application_id FROM merchant_agreements WHERE merchant_id=m.id AND effective_at<=now() AND body->>'mode'='REQUIRED_SPLIT' ORDER BY effective_at DESC,version DESC LIMIT 1) a ON true
-	WHERE (m.body->>'split_authorized')::boolean AND (m.body->>'verified_at' IS NULL OR (m.body->>'verified_at')::timestamptz<now()-interval '12 hours') LIMIT 20`)
+	rows, err := h.Store.Pool.Query(ctx, `SELECT m.id,a.application_id FROM merchants m JOIN LATERAL (
+ SELECT DISTINCT ON (g.application_id) g.id,g.application_id,g.body FROM merchant_agreements g JOIN applications app ON app.id=g.application_id AND app.active
+ JOIN application_merchants am ON am.application_id=g.application_id AND am.merchant_id=g.merchant_id AND am.active
+ WHERE g.merchant_id=m.id AND g.effective_at<=now() ORDER BY g.application_id,g.effective_at DESC,g.version DESC
+ ) a ON true LEFT JOIN LATERAL (SELECT max(created_at) AS checked FROM merchant_verifications WHERE agreement_id=a.id) v ON true
+ WHERE a.body->>'mode'='REQUIRED_SPLIT' AND NOT (m.body->>'risk_blocked')::boolean
+ AND ((m.body->>'split_authorized')::boolean OR (m.body->>'auto_verify')::boolean)
+ AND (m.body->>'verified_at' IS NULL OR (m.body->>'verified_at')::timestamptz<now()-interval '12 hours'
+ OR m.body->>'verified_receiver'<>a.body->>'receiver_account'
+   OR ((m.body->>'auto_verify')::boolean AND NOT (m.body->>'split_authorized')::boolean))
+ AND (v.checked IS NULL OR v.checked<now()-interval '5 minutes') ORDER BY v.checked ASC NULLS FIRST,m.id LIMIT 20`)
 	if err != nil {
 		return err
 	}

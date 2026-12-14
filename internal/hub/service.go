@@ -62,6 +62,7 @@ func (h *Service) Payment(ctx context.Context, appID, id string) (*domain.Paymen
 }
 
 type CreateIntent struct {
+	OrderExpiresAt  *time.Time         `json:"order_expires_at,omitempty"`
 	MerchantID      string             `json:"merchant_id"`
 	BusinessOrderNo string             `json:"business_order_no"`
 	Amount          int64              `json:"amount"`
@@ -198,6 +199,12 @@ func (h *Service) CreateIntent(ctx context.Context, appID, key string, in Create
 			return Conflict(err.Error())
 		}
 		p := &domain.Payment{ID: domain.NewID("pi"), ApplicationID: appID, MerchantID: m.ID, BusinessOrderNo: in.BusinessOrderNo, Amount: in.Amount, Currency: in.Currency, Description: in.Description, Status: domain.Queued, CreatedAt: now, UpdatedAt: now, ExpiresAt: now.Add(30 * time.Minute), Snapshot: domain.Snapshot{Binding: m.Binding, Agreement: a, NotifyURL: h.NotifyBaseURL + "/callbacks/" + m.Binding.ConnectionID, RefundFunding: h.RefundFunding}}
+		if in.OrderExpiresAt != nil {
+			if in.Expected == nil || !in.OrderExpiresAt.After(now) || in.OrderExpiresAt.After(now.Add(24*time.Hour)) {
+				return Bad("订单有效期不合法")
+			}
+			p.ExpiresAt = in.OrderExpiresAt.UTC()
+		}
 		p.Snapshot.RefundStrategy = m.RefundStrategy
 		p.Snapshot.VerifiedLegalName = collector
 		p.Snapshot.ManagedReadiness = in.Expected != nil
@@ -432,7 +439,7 @@ func (h *Service) Readiness(ctx context.Context, appID, merchantID string) (doma
 	}
 	r := domain.Ready(m, a, time.Now())
 	r.Binding = &m.Binding
-	r.Agreement = &domain.ReadinessAgreement{ID: a.ID, Version: a.Version, Mode: a.Mode, Trigger: a.Trigger}
+	r.Agreement = &domain.ReadinessAgreement{RateBP: a.RateBP, CeilingBP: a.CeilingBP, FeeRuleID: a.FeeRuleID, FollowDefault: a.FollowDefault, ID: a.ID, Version: a.Version, Mode: a.Mode, Trigger: a.Trigger}
 	r.RefundStrategy = m.RefundStrategy
 	r.VerifiedAt = m.VerifiedAt
 	r.VerifiedLegalName = m.VerifiedLegalName

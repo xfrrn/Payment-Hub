@@ -210,6 +210,7 @@ func (s *Server) Handler() http.Handler {
 	s.authRoutes(mux)
 	s.adminRoutes(mux)
 	s.onboardingRoutes(mux)
+	s.feeRoutes(mux)
 	mux.HandleFunc("GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, "api/openapi.yaml") })
 	mux.HandleFunc("GET /", s.static)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

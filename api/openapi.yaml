@@ -49,6 +49,29 @@ paths:
         '202': {$ref: '#/components/responses/Onboarding'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /v1/merchant-onboarding/{scope}/accept-fees:
+    parameters:
+      - $ref: '#/components/parameters/OnboardingScope'
+    post:
+      operationId: acceptMerchantFees
+      summary: 业务服务端核准店主后确认本店首份商业协议，不授予渠道权限
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [actor, rule_id, merchant_id, confirmed]
+              properties:
+                actor: {type: string, minLength: 1, maxLength: 80}
+                merchant_id: {type: string}
+                rule_id: {type: string}
+                confirmed: {const: true}
+      responses:
+        '200': {description: 协议确认成功或相同确认已记录}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /v1/merchant-onboarding/{scope}/documents:
     parameters:
       - $ref: '#/components/parameters/OnboardingScope'
@@ -121,6 +144,7 @@ paths:
                 currency: {const: CNY}
                 description: {type: string, minLength: 1, maxLength: 127}
                 expected: {$ref: '#/components/schemas/IntentExpectation'}
+                order_expires_at: {type: string, format: date-time, description: 预留意图时与 expected 同传，未来 24 小时内的业务订单截止时间}
       responses:
         '201':
           description: Created or idempotently returned
@@ -324,6 +348,48 @@ paths:
       summary: 手工录入商家（字段见管理台及接入文档）
       responses:
         '201': {description: Merchant saved}
+  /admin/fee-settings:
+    get:
+      security: [{AdminSession: []}, {AdminToken: []}]
+      summary: 读取应用当前默认规则与各商户生效费率
+      parameters:
+        - {name: application_id, in: query, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 应用修订号、当前默认规则和各店核验与协议上限}
+  /admin/fee-rules:
+    get:
+      security: [{AdminSession: []}, {AdminToken: []}]
+      summary: 按版本倒序查看已发布调价记录
+      parameters:
+        - {name: application_id, in: query, required: true, schema: {type: string}}
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/PageSize'}
+      responses:
+        '200': {description: 调价记录分页}
+    post:
+      security: [{AdminSession: [], HubRequest: [], AdminConfirmation: []}, {AdminToken: [], AdminConfirmation: []}]
+      summary: 发布应用默认规则或已签约商户的单店调价
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [application_id, mode, revision, evidence]
+              properties:
+                application_id: {type: string}
+                agreement_id: {type: string}
+                mode: {enum: [DEFAULT, FIXED, WAIVE, FOLLOW]}
+                rate_bp: {type: integer, minimum: 0, maximum: 10000}
+                ceiling_bp: {type: integer, minimum: 0, maximum: 10000}
+                receiver_account: {type: string}
+                receiver_name: {type: string}
+                revision: {type: integer, minimum: 0}
+                effective_at: {type: string, format: date-time}
+                evidence: {type: string, minLength: 1}
+      responses:
+        '201': {description: 已保存不可覆盖的费率规则}
+        '409': {$ref: '#/components/responses/Conflict'}
   /admin/agreements:
     get:
       security: [{AdminSession: []}, {AdminToken: []}]
@@ -424,6 +490,16 @@ components:
               sign_url: {type: string, format: uri}
               sub_mch_id: {type: string}
               merchant_id: {type: string}
+              fee_offer:
+                type: object
+                properties:
+                  rule_id: {type: string}
+                  receiver_name: {type: string}
+                  receiver_tail: {type: string}
+                  rate_bp: {type: integer}
+                  ceiling_bp: {type: integer}
+              agreement: {$ref: '#/components/schemas/Readiness/properties/agreement'}
+              checks: {$ref: '#/components/schemas/Readiness/properties/checks'}
               issues: {type: array, items: {type: object, properties: {field_name: {type: string}, reject_reason: {type: string}}}}
     Conflict:
       description: 幂等冲突、商家未就绪、状态或额度冲突
@@ -575,6 +651,10 @@ components:
             version: {type: integer}
             mode: {type: string}
             trigger: {type: string}
+            rate_bp: {type: integer}
+            ceiling_bp: {type: integer}
+            follow_default: {type: boolean}
+            fee_rule_id: {type: string}
         refund_strategy: {type: string, enum: [RETURN_FIRST, CONSUMER_FIRST]}
         verified_at: {type: string, format: date-time}
         verified_legal_name: {type: string, description: 已按官方签约商户资料核验的收款主体全称}

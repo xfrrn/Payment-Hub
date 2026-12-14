@@ -134,6 +134,9 @@ func (h *Service) SaveMerchant(ctx context.Context, actor string, m domain.Merch
 		}
 		seen[s] = true
 	}
+	if m.AutoVerify && (m.Binding.Provider != "wechat_partner" || !m.AccountActive || !m.ProviderBound || !m.SplitProductEnabled || m.VerifiedLegalName == "" || strings.TrimSpace(m.Evidence) == "") {
+		return m, Bad("自动核验需要微信服务商渠道、已核对的收款主体、有效受理关系和分账产品")
+	}
 	if (m.AccountActive || m.ProviderBound || m.AppIDBound || m.PaymentEnabled || m.SplitProductEnabled || m.SplitAuthorized || m.ReturnAuthorized || m.APIRefundAuthorized) && m.Evidence == "" {
 		return m, Bad("启用能力前必须保存商户平台核验或授权凭据")
 	}
@@ -172,7 +175,7 @@ func (h *Service) SaveMerchant(ctx context.Context, actor string, m domain.Merch
 		if err != nil {
 			return err
 		}
-		if err = store.Audit(ctx, tx, actor, "merchant.configured", m.ID, map[string]any{"revision": m.Revision, "sub_mchid": m.Binding.SubMchID, "split_authorized": m.SplitAuthorized, "risk_blocked": m.RiskBlocked, "legal_name_verified": m.VerifiedLegalName != ""}); err != nil {
+		if err = store.Audit(ctx, tx, actor, "merchant.configured", m.ID, map[string]any{"revision": m.Revision, "sub_mchid": m.Binding.SubMchID, "split_authorized": m.SplitAuthorized, "auto_verify": m.AutoVerify, "risk_blocked": m.RiskBlocked, "legal_name_verified": m.VerifiedLegalName != ""}); err != nil {
 			return err
 		}
 		return h.readinessEvents(ctx, tx, m.ID)
@@ -194,48 +197,68 @@ func (h *Service) LinkMerchant(ctx context.Context, actor, appID, merchantID str
 }
 
 func (h *Service) CreateAgreement(ctx context.Context, actor string, a domain.Agreement) (domain.Agreement, error) {
-	if err := a.Validate(); err != nil {
-		return a, Bad(err.Error())
-	}
-	if len(a.ReceiverName) > 200 || len(a.ReceiverAccount) > 32 || len(a.Evidence) > 2000 {
-		return a, Bad("协议字段长度超过限制")
-	}
-	if a.Mode == "REQUIRED_SPLIT" && !mchIDPattern.MatchString(a.ReceiverAccount) {
-		return a, Bad("首期只支持公司商户号作为接收方")
-	}
+	a.OriginRuleID, a.FeeRuleID = "", ""
 	err := h.Store.Tx(ctx, func(tx pgx.Tx) error {
-		if _, err := store.Merchant(ctx, tx, a.MerchantID, true); err != nil {
-			return err
+		if a.FollowDefault {
+			if _, err := lockRules(ctx, tx, a.ApplicationID); err != nil {
+				return err
+			}
+			d, err := store.FeeRuleAt(ctx, tx, a.ApplicationID, "", a.EffectiveAt)
+			if err != nil {
+				return err
+			}
+			if d.ID != "" && (d.ReceiverAccount != a.ReceiverAccount || d.ReceiverName != a.ReceiverName || d.RateBP != a.RateBP) {
+				return Conflict("跟随默认时，初始费率和接收方必须与生效时的商城默认设置一致")
+			}
 		}
-		var linked bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM application_merchants WHERE application_id=$1 AND merchant_id=$2 AND active)", a.ApplicationID, a.MerchantID).Scan(&linked); err != nil {
-			return err
-		}
-		if !linked {
-			return Bad("先关联应用与商家")
-		}
-		if err := tx.QueryRow(ctx, "SELECT COALESCE(MAX(version),0)+1 FROM merchant_agreements WHERE application_id=$1 AND merchant_id=$2", a.ApplicationID, a.MerchantID).Scan(&a.Version); err != nil {
-			return err
-		}
-		a.ID = domain.NewID("agr")
-		b, err := json.Marshal(a)
-		if err != nil {
-			return err
-		}
-		if _, err = tx.Exec(ctx, "INSERT INTO merchant_agreements(id,application_id,merchant_id,version,effective_at,body) VALUES($1,$2,$3,$4,$5,$6)", a.ID, a.ApplicationID, a.MerchantID, a.Version, a.EffectiveAt, b); err != nil {
-			return err
-		}
-		if err = store.Audit(ctx, tx, actor, "agreement.created", a.ID, map[string]any{"application_id": a.ApplicationID, "merchant_id": a.MerchantID, "version": a.Version, "rate_bp": a.RateBP, "receiver_account": a.ReceiverAccount, "mode": a.Mode}); err != nil {
-			return err
-		}
-		return h.readinessEvents(ctx, tx, a.MerchantID)
+		return h.saveAgreement(ctx, tx, actor, &a)
 	})
 	return a, err
+}
+
+func (h *Service) saveAgreement(ctx context.Context, tx pgx.Tx, actor string, a *domain.Agreement) error {
+	if err := a.Validate(); err != nil {
+		return Bad(err.Error())
+	}
+	if len(a.ReceiverName) > 200 || len(a.ReceiverAccount) > 32 || len(a.Evidence) > 2000 {
+		return Bad("协议字段长度超过限制")
+	}
+	if a.Mode == "REQUIRED_SPLIT" && !mchIDPattern.MatchString(a.ReceiverAccount) {
+		return Bad("首期只支持公司商户号作为接收方")
+	}
+	if _, err := store.Merchant(ctx, tx, a.MerchantID, true); err != nil {
+		return err
+	}
+	var linked bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM application_merchants WHERE application_id=$1 AND merchant_id=$2 AND active)", a.ApplicationID, a.MerchantID).Scan(&linked); err != nil {
+		return err
+	}
+	if !linked {
+		return Bad("先关联应用与商家")
+	}
+	if err := tx.QueryRow(ctx, "SELECT COALESCE(MAX(version),0)+1 FROM merchant_agreements WHERE application_id=$1 AND merchant_id=$2", a.ApplicationID, a.MerchantID).Scan(&a.Version); err != nil {
+		return err
+	}
+	a.ID = domain.NewID("agr")
+	b, err := json.Marshal(a)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, "INSERT INTO merchant_agreements(id,application_id,merchant_id,version,effective_at,body) VALUES($1,$2,$3,$4,$5,$6)", a.ID, a.ApplicationID, a.MerchantID, a.Version, a.EffectiveAt, b); err != nil {
+		return err
+	}
+	if err = store.Audit(ctx, tx, actor, "agreement.created", a.ID, map[string]any{"application_id": a.ApplicationID, "merchant_id": a.MerchantID, "version": a.Version, "rate_bp": a.RateBP, "receiver_account": a.ReceiverAccount, "mode": a.Mode}); err != nil {
+		return err
+	}
+	return h.readinessEvents(ctx, tx, a.MerchantID)
 }
 
 func (h *Service) VerifyMerchant(ctx context.Context, actor, appID, merchantID string) error {
 	m, err := store.Merchant(ctx, h.Store.Pool, merchantID, false)
 	if err != nil {
+		return err
+	}
+	if err = Permission(ctx, h.Store.Pool, appID, merchantID, false); err != nil {
 		return err
 	}
 	a, err := store.Agreement(ctx, h.Store.Pool, appID, merchantID)
@@ -265,8 +288,17 @@ func (h *Service) VerifyMerchant(ctx context.Context, actor, appID, merchantID s
 		if currentAgreement.ID != a.ID {
 			return Conflict("核验期间协议发生变化，请重新核验")
 		}
+		if err = Permission(ctx, tx, appID, merchantID, false); err != nil {
+			return err
+		}
+		if current.AutoVerify && current.Binding.Provider == "wechat_partner" {
+			// A successful channel check verifies BOTH the per-store maximum and
+			// the relationship with the receiver. Never infer refunds or return rights.
+			current.SplitAuthorized = verifyErr == nil && verification.MaxRatioBP > 0
+		}
 		current.Revision++
 		current.VerifiedAt = nil
+		current.MaxRatioBP = 0
 		current.VerifiedReceiver = ""
 		action := "merchant.verification_failed"
 		if verifyErr == nil {

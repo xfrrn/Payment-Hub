@@ -226,7 +226,9 @@ function App() {
           {view === 'merchants' && <Merchants />}
           {view === 'onboarding' && <OnboardingProgress />}
           {view === 'applications' && <Applications />}
-          {view === 'agreements' && <Agreements />}
+          {view === 'agreements' && (
+            <Agreements readOnly={sessionInfo.role !== 'super_admin' || readOnly} />
+          )}
           {view === 'connections' && <Connections />}
           {view === 'reconciliation' && <Reconciliation />}
           {view === 'notifications' && <Notifications />}

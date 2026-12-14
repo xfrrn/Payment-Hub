@@ -1199,3 +1199,24 @@ fieldset p {
     scroll-behavior: auto !important;
   }
 }
+
+.fee-summary {
+  display: flex;
+  gap: 16px 36px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 12px 24px 20px;
+}
+.fee-summary > div { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.fee-summary > div:first-child strong { font-size: 24px; font-variant-numeric: tabular-nums; }
+.fee-summary span { font-size: 13px; }
+.fee-summary button { margin-inline-start: auto; }
+.fee-summary + .muted { margin: 12px 24px; }
+.fee-changes { margin: 12px 24px; }
+@media (max-width: 640px) {
+  .fee-summary, .fee-summary + .muted, .fee-changes { margin-inline: 16px; }
+  .fee-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 18px 10px; }
+  .fee-summary > div:nth-child(3), .fee-summary button { grid-column: 1 / -1; }
+  .fee-summary button { width: 100%; }
+}
+.fee-changes summary { cursor: pointer; font-weight: 600; padding-block: 8px; }

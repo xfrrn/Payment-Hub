@@ -21,6 +21,7 @@ export interface Merchant {
   risk_blocked: boolean;
   split_product_enabled: boolean;
   split_authorized: boolean;
+  auto_verify?: boolean;
   max_ratio_bp: number;
   verified_at?: string;
   verified_receiver: string;

@@ -20,17 +20,20 @@ type OnboardingSubmission struct {
 }
 
 type OnboardingStatus struct {
-	ApplicationID  string           `json:"application_id"`
-	Scope          string           `json:"scope"`
-	AppID          string           `json:"app_id,omitempty"`
-	State          string           `json:"state"`
-	Revision       int64            `json:"revision"`
-	PolicyRevision int64            `json:"policy_revision"`
-	Industries     []Industry       `json:"industries,omitempty"`
-	SignURL        string           `json:"sign_url,omitempty"`
-	Issues         []provider.Issue `json:"issues,omitempty"`
-	SubMchID       string           `json:"sub_mch_id,omitempty"`
-	MerchantID     string           `json:"merchant_id,omitempty"`
+	Offer          *domain.FeeOffer           `json:"fee_offer,omitempty"`
+	Agreement      *domain.ReadinessAgreement `json:"agreement,omitempty"`
+	Checks         []domain.Check             `json:"checks,omitempty"`
+	ApplicationID  string                     `json:"application_id"`
+	Scope          string                     `json:"scope"`
+	AppID          string                     `json:"app_id,omitempty"`
+	State          string                     `json:"state"`
+	Revision       int64                      `json:"revision"`
+	PolicyRevision int64                      `json:"policy_revision"`
+	Industries     []Industry                 `json:"industries,omitempty"`
+	SignURL        string                     `json:"sign_url,omitempty"`
+	Issues         []provider.Issue           `json:"issues,omitempty"`
+	SubMchID       string                     `json:"sub_mch_id,omitempty"`
+	MerchantID     string                     `json:"merchant_id,omitempty"`
 }
 
 type onboarding struct {
@@ -213,7 +216,7 @@ func (h *Service) OnboardingStatus(ctx context.Context, app, scope string) (Onbo
 	}
 	if r.State == "FINISHED" || r.State == "NEW" || r.State == "INVALID" || r.State == "CANCELED" || r.State == "EDITTING" ||
 		(r.State == "SUBMITTING" && time.Since(r.Updated) < 30*time.Second) {
-		return r.status(p), nil
+		return h.feeStatus(ctx, r, p)
 	}
 	original, err := h.Providers.Get(r.Binding)
 	if err != nil {
@@ -246,6 +249,9 @@ func (h *Service) OnboardingStatus(ctx context.Context, app, scope string) (Onbo
 		if err = h.updateOnboarding(ctx, &r, state, result.ID, result.SubMchID); err != nil {
 			return empty, err
 		}
+	}
+	if state == "FINISHED" {
+		return h.feeStatus(ctx, r, p)
 	}
 	out := r.status(p)
 	if state == "REJECTED" {
