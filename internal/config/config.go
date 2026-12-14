@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// ProviderDisabled is an explicit, pre-activation state. It never simulates a channel.
+const ProviderDisabled = "disabled"
+
 type Config struct {
 	DatabaseURL           string
 	HTTPAddr              string
@@ -80,8 +83,11 @@ func Load() (Config, error) {
 	if c.MasterKey == "" {
 		return c, errors.New("请配置 HUB_MASTER_KEY")
 	}
-	if c.Provider != "mock" && c.Provider != "wechat" {
-		return c, errors.New("PAYMENT_PROVIDER 必须为 mock 或 wechat")
+	if c.Provider != "mock" && c.Provider != "wechat" && c.Provider != ProviderDisabled {
+		return c, errors.New("PAYMENT_PROVIDER 必须为 disabled、mock 或 wechat")
+	}
+	if c.Provider == ProviderDisabled && (c.WechatConnectionsFile != "" || os.Getenv("WECHAT_VIRTUAL_CONNECTIONS_FILE") != "") {
+		return c, errors.New("支付未启用时请留空微信及虚拟支付连接文件配置")
 	}
 	if c.Environment == "production" && c.Provider == "mock" {
 		return c, errors.New("生产环境禁止启用 Mock 渠道")
@@ -93,8 +99,8 @@ func Load() (Config, error) {
 	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return c, errors.New("NOTIFY_BASE_URL 不合法")
 	}
-	if c.Provider == "wechat" && u.Scheme != "https" {
-		return c, errors.New("真实微信回调地址必须使用 HTTPS")
+	if (c.Provider == "wechat" || c.Environment == "production") && u.Scheme != "https" {
+		return c, errors.New("生产环境和真实微信回调地址必须使用 HTTPS")
 	}
 	if c.RefundFunding != "" && c.RefundFunding != "AVAILABLE" {
 		return c, fmt.Errorf("REFUND_FUNDING 仅支持留空自动处理，或为已确认的旧资金流商户指定 AVAILABLE")

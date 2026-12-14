@@ -45,6 +45,7 @@ interface Action {
 function App() {
   const [token, setToken] = useState('');
   const [sessionInfo, setSessionInfo] = useState({ environment: '', provider: '' });
+  const readOnly = sessionInfo.provider === 'disabled';
   const [view, setView] = useState('overview');
   const [revision, setRevision] = useState(0);
   const [order, setOrder] = useState('');
@@ -78,10 +79,14 @@ function App() {
   );
   const mutate = useCallback(
     (title: string, detail: ReactNode, run: (confirmation: string) => Promise<void>) => {
+      if (readOnly) {
+        notify('支付渠道尚未启用，当前只能查看数据。', true);
+        return;
+      }
       setActionError('');
       setAction({ title, detail, run });
     },
-    [],
+    [readOnly, notify],
   );
   const closeOrder = useCallback(() => setOrder(''), []);
   const context: Session = { token, request, mutate, notify, revision, changed };
@@ -185,7 +190,7 @@ function App() {
           </a>
           <div>
             <span className="environment">
-              {sessionInfo.provider === 'mock' ? 'Mock 开发环境' : '微信普通服务商'}
+              {readOnly ? '支付未启用' : sessionInfo.provider === 'mock' ? 'Mock 开发环境' : '微信普通服务商'}
             </span>
             <button className="text-button" onClick={changed}>
               刷新数据
@@ -204,6 +209,12 @@ function App() {
           </div>
         </header>
         <main className="main-content" id="main-content">
+          {readOnly && (
+            <div className="demo-notice" role="status">
+              <strong>只读模式</strong>
+              <span>尚未启用微信支付。商户进件、签约和交易已关闭。</span>
+            </div>
+          )}
           {sessionInfo.provider === 'mock' && (
             <div className="demo-notice">
               <strong>Mock 演示</strong>

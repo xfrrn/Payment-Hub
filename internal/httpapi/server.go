@@ -228,6 +228,14 @@ func (s *Server) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
+		if s.Config.Provider == config.ProviderDisabled &&
+			((r.Method != http.MethodGet && r.Method != http.MethodHead) ||
+				strings.HasPrefix(r.URL.Path, "/v1/") || strings.HasPrefix(r.URL.Path, "/callbacks/")) {
+			_ = jsonResponse(w, http.StatusServiceUnavailable, map[string]any{"error": map[string]string{
+				"message": "支付渠道尚未启用，进件和交易已关闭", "request_id": w.Header().Get("X-Request-ID"),
+			}})
+			return
+		}
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		limit := int64(1 << 20)
 		if _, pattern := mux.Handler(r); pattern == "POST "+documentPath {
