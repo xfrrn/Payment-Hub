@@ -1,0 +1,16 @@
+{
+  "chart": {
+    "documentWidth": 390,
+    "viewport": 390,
+    "chartClient": 340,
+    "chartScroll": 1190,
+    "fontSize": "12px",
+    "scale": 1,
+    "days": 14
+  },
+  "failure": {
+    "alertVisible": true,
+    "zeroAmounts": 0
+  },
+  "fixture": "14-day data is browser-only synthetic UI test data; no database writes"
+}

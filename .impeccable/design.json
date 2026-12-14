@@ -1,0 +1,494 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-05T07:35:24.052Z",
+  "title": "Design System: Payment Hub",
+  "extensions": {
+    "provenance": {
+      "artifact": "web/admin/src",
+      "sources": [
+        "web/admin/src/style.css",
+        "web/admin/src/main.tsx",
+        "web/admin/src/common.tsx",
+        "web/admin/src/dashboard.tsx",
+        "web/admin/src/payments.tsx",
+        "web/admin/src/finance.tsx",
+        "web/admin/src/settings.tsx"
+      ],
+      "template": "D:/codes/SEO/前端模板/Dashboard-finance-tracker",
+      "mapping": "docs/frontend-template.md",
+      "precedence": "用户明确选择的模板覆盖此前随机探索方向。",
+      "fontDelivery": "源码未导入或打包 Geist 字体；按 DESIGN.md 中的系统 fallback 渲染。",
+      "tonalRamps": "仅供面板预览；由源码色值转 OKLCH 并固定色度与色相生成，不增加产品主题色。"
+    },
+    "colorMeta": {
+      "ink": {
+        "role": "primary",
+        "displayName": "核验墨黑",
+        "tonalRamp": [
+          "oklch(15% 0.0059 285.89)",
+          "oklch(26% 0.0059 285.89)",
+          "oklch(38% 0.0059 285.89)",
+          "oklch(50% 0.0059 285.89)",
+          "oklch(62% 0.0059 285.89)",
+          "oklch(74% 0.0059 285.89)",
+          "oklch(85% 0.0059 285.89)",
+          "oklch(95% 0.0059 285.89)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "白色工作面",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.88)",
+          "oklch(26% 0.0000 89.88)",
+          "oklch(38% 0.0000 89.88)",
+          "oklch(50% 0.0000 89.88)",
+          "oklch(62% 0.0000 89.88)",
+          "oklch(74% 0.0000 89.88)",
+          "oklch(85% 0.0000 89.88)",
+          "oklch(95% 0.0000 89.88)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "说明灰",
+        "tonalRamp": [
+          "oklch(15% 0.0138 285.94)",
+          "oklch(26% 0.0138 285.94)",
+          "oklch(38% 0.0138 285.94)",
+          "oklch(50% 0.0138 285.94)",
+          "oklch(62% 0.0138 285.94)",
+          "oklch(74% 0.0138 285.94)",
+          "oklch(85% 0.0138 285.94)",
+          "oklch(95% 0.0138 285.94)"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "分隔灰",
+        "tonalRamp": [
+          "oklch(15% 0.0040 286.32)",
+          "oklch(26% 0.0040 286.32)",
+          "oklch(38% 0.0040 286.32)",
+          "oklch(50% 0.0040 286.32)",
+          "oklch(62% 0.0040 286.32)",
+          "oklch(74% 0.0040 286.32)",
+          "oklch(85% 0.0040 286.32)",
+          "oklch(95% 0.0040 286.32)"
+        ]
+      },
+      "control-border": {
+        "role": "neutral",
+        "displayName": "控件边框",
+        "tonalRamp": [
+          "oklch(15% 0.0055 286.29)",
+          "oklch(26% 0.0055 286.29)",
+          "oklch(38% 0.0055 286.29)",
+          "oklch(50% 0.0055 286.29)",
+          "oklch(62% 0.0055 286.29)",
+          "oklch(74% 0.0055 286.29)",
+          "oklch(85% 0.0055 286.29)",
+          "oklch(95% 0.0055 286.29)"
+        ]
+      },
+      "secondary-text": {
+        "role": "neutral",
+        "displayName": "次要文字",
+        "tonalRamp": [
+          "oklch(15% 0.0146 285.79)",
+          "oklch(26% 0.0146 285.79)",
+          "oklch(38% 0.0146 285.79)",
+          "oklch(50% 0.0146 285.79)",
+          "oklch(62% 0.0146 285.79)",
+          "oklch(74% 0.0146 285.79)",
+          "oklch(85% 0.0146 285.79)",
+          "oklch(95% 0.0146 285.79)"
+        ]
+      },
+      "soft-surface": {
+        "role": "neutral",
+        "displayName": "页签灰",
+        "tonalRamp": [
+          "oklch(15% 0.0013 286.38)",
+          "oklch(26% 0.0013 286.38)",
+          "oklch(38% 0.0013 286.38)",
+          "oklch(50% 0.0013 286.38)",
+          "oklch(62% 0.0013 286.38)",
+          "oklch(74% 0.0013 286.38)",
+          "oklch(85% 0.0013 286.38)",
+          "oklch(95% 0.0013 286.38)"
+        ]
+      },
+      "quiet-surface": {
+        "role": "neutral",
+        "displayName": "轻提示白灰",
+        "tonalRamp": [
+          "oklch(15% 0.0000 89.88)",
+          "oklch(26% 0.0000 89.88)",
+          "oklch(38% 0.0000 89.88)",
+          "oklch(50% 0.0000 89.88)",
+          "oklch(62% 0.0000 89.88)",
+          "oklch(74% 0.0000 89.88)",
+          "oklch(85% 0.0000 89.88)",
+          "oklch(95% 0.0000 89.88)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "主操作悬停",
+        "tonalRamp": [
+          "oklch(15% 0.0088 285.90)",
+          "oklch(26% 0.0088 285.90)",
+          "oklch(38% 0.0088 285.90)",
+          "oklch(50% 0.0088 285.90)",
+          "oklch(62% 0.0088 285.90)",
+          "oklch(74% 0.0088 285.90)",
+          "oklch(85% 0.0088 285.90)",
+          "oklch(95% 0.0088 285.90)"
+        ]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "异常强调",
+        "tonalRamp": [
+          "oklch(15% 0.1821 29.51)",
+          "oklch(26% 0.1821 29.51)",
+          "oklch(38% 0.1821 29.51)",
+          "oklch(50% 0.1821 29.51)",
+          "oklch(62% 0.1821 29.51)",
+          "oklch(74% 0.1821 29.51)",
+          "oklch(85% 0.1821 29.51)",
+          "oklch(95% 0.1821 29.51)"
+        ]
+      },
+      "success-text": {
+        "role": "semantic",
+        "displayName": "成功文字",
+        "tonalRamp": [
+          "oklch(15% 0.1083 151.33)",
+          "oklch(26% 0.1083 151.33)",
+          "oklch(38% 0.1083 151.33)",
+          "oklch(50% 0.1083 151.33)",
+          "oklch(62% 0.1083 151.33)",
+          "oklch(74% 0.1083 151.33)",
+          "oklch(85% 0.1083 151.33)",
+          "oklch(95% 0.1083 151.33)"
+        ]
+      },
+      "success-surface": {
+        "role": "semantic",
+        "displayName": "成功底色",
+        "tonalRamp": [
+          "oklch(15% 0.0238 155.16)",
+          "oklch(26% 0.0238 155.16)",
+          "oklch(38% 0.0238 155.16)",
+          "oklch(50% 0.0238 155.16)",
+          "oklch(62% 0.0238 155.16)",
+          "oklch(74% 0.0238 155.16)",
+          "oklch(85% 0.0238 155.16)",
+          "oklch(95% 0.0238 155.16)"
+        ]
+      },
+      "waiting-text": {
+        "role": "semantic",
+        "displayName": "等待文字",
+        "tonalRamp": [
+          "oklch(15% 0.1247 46.20)",
+          "oklch(26% 0.1247 46.20)",
+          "oklch(38% 0.1247 46.20)",
+          "oklch(50% 0.1247 46.20)",
+          "oklch(62% 0.1247 46.20)",
+          "oklch(74% 0.1247 46.20)",
+          "oklch(85% 0.1247 46.20)",
+          "oklch(95% 0.1247 46.20)"
+        ]
+      },
+      "waiting-surface": {
+        "role": "semantic",
+        "displayName": "等待底色",
+        "tonalRamp": [
+          "oklch(15% 0.0214 95.28)",
+          "oklch(26% 0.0214 95.28)",
+          "oklch(38% 0.0214 95.28)",
+          "oklch(50% 0.0214 95.28)",
+          "oklch(62% 0.0214 95.28)",
+          "oklch(74% 0.0214 95.28)",
+          "oklch(85% 0.0214 95.28)",
+          "oklch(95% 0.0214 95.28)"
+        ]
+      },
+      "error-text": {
+        "role": "semantic",
+        "displayName": "失败文字",
+        "tonalRamp": [
+          "oklch(15% 0.1631 26.42)",
+          "oklch(26% 0.1631 26.42)",
+          "oklch(38% 0.1631 26.42)",
+          "oklch(50% 0.1631 26.42)",
+          "oklch(62% 0.1631 26.42)",
+          "oklch(74% 0.1631 26.42)",
+          "oklch(85% 0.1631 26.42)",
+          "oklch(95% 0.1631 26.42)"
+        ]
+      },
+      "error-surface": {
+        "role": "semantic",
+        "displayName": "失败底色",
+        "tonalRamp": [
+          "oklch(15% 0.0129 17.38)",
+          "oklch(26% 0.0129 17.38)",
+          "oklch(38% 0.0129 17.38)",
+          "oklch(50% 0.0129 17.38)",
+          "oklch(62% 0.0129 17.38)",
+          "oklch(74% 0.0129 17.38)",
+          "oklch(85% 0.0129 17.38)",
+          "oklch(95% 0.0129 17.38)"
+        ]
+      },
+      "error-border": {
+        "role": "semantic",
+        "displayName": "失败边框",
+        "tonalRamp": [
+          "oklch(15% 0.0466 18.09)",
+          "oklch(26% 0.0466 18.09)",
+          "oklch(38% 0.0466 18.09)",
+          "oklch(50% 0.0466 18.09)",
+          "oklch(62% 0.0466 18.09)",
+          "oklch(74% 0.0466 18.09)",
+          "oklch(85% 0.0466 18.09)",
+          "oklch(95% 0.0466 18.09)"
+        ]
+      },
+      "chart-paid": {
+        "role": "semantic",
+        "displayName": "支付系列",
+        "tonalRamp": [
+          "oklch(15% 0.1920 149.58)",
+          "oklch(26% 0.1920 149.58)",
+          "oklch(38% 0.1920 149.58)",
+          "oklch(50% 0.1920 149.58)",
+          "oklch(62% 0.1920 149.58)",
+          "oklch(74% 0.1920 149.58)",
+          "oklch(85% 0.1920 149.58)",
+          "oklch(95% 0.1920 149.58)"
+        ]
+      },
+      "chart-refunded": {
+        "role": "semantic",
+        "displayName": "退款系列",
+        "tonalRamp": [
+          "oklch(15% 0.2078 25.33)",
+          "oklch(26% 0.2078 25.33)",
+          "oklch(38% 0.2078 25.33)",
+          "oklch(50% 0.2078 25.33)",
+          "oklch(62% 0.2078 25.33)",
+          "oklch(74% 0.2078 25.33)",
+          "oklch(85% 0.2078 25.33)",
+          "oklch(95% 0.2078 25.33)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "页面标题",
+        "purpose": "页面主标题；手机端缩为 23px。"
+      },
+      "title": {
+        "displayName": "面板标题",
+        "purpose": "功能区域标题。"
+      },
+      "body": {
+        "displayName": "基础正文",
+        "purpose": "14px 根字号与中文系统 fallback。"
+      },
+      "body-copy": {
+        "displayName": "段落正文",
+        "purpose": "段落使用 1.7 行高。"
+      },
+      "label": {
+        "displayName": "汇总标签",
+        "purpose": "KPI 标签和主导航。"
+      },
+      "metric": {
+        "displayName": "资金数值",
+        "purpose": "桌面 27px，手机 23px；tabular-nums。"
+      },
+      "small": {
+        "displayName": "说明",
+        "purpose": "次要说明；具体紧凑组件按源码降至 10–11px。"
+      },
+      "mono": {
+        "displayName": "标识与代码",
+        "purpose": "业务／渠道 ID；Geist Mono 不可用时回退 Consolas、monospace。"
+      }
+    },
+    "shadows": [
+      {
+        "name": "panel",
+        "value": "0 1px 2px #18181b05",
+        "purpose": "面板与 KPI 的轻结构阴影。"
+      },
+      {
+        "name": "selected-tab",
+        "value": "0 1px 3px #18181b14",
+        "purpose": "选中的白色页签。"
+      },
+      {
+        "name": "dialog",
+        "value": "0 18px 60px #18181b30",
+        "purpose": "原生模态对话框。"
+      }
+    ],
+    "motion": [
+      {
+        "name": "button-background",
+        "value": "background-color 0.12s ease-out",
+        "purpose": "按钮背景状态过渡；prefers-reduced-motion: reduce 下禁用所有过渡。"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "stack-overview",
+        "value": "1080px",
+        "purpose": "max-width；概览单列、KPI 两列。"
+      },
+      {
+        "name": "mobile",
+        "value": "720px",
+        "purpose": "max-width；缩小边距、表单与详情单列、表格独立横滚。"
+      }
+    ],
+    "focus": {
+      "outline": "2px solid #18181b",
+      "outlineOffset": "3px",
+      "appliesTo": "button, a, input, select, textarea :focus-visible"
+    },
+    "layout": {
+      "contentMaxWidth": "1600px",
+      "overviewColumns": "minmax(0, 4fr) minmax(0, 3fr)",
+      "chartHeight": "290px",
+      "chartWidth": "Math.max(daily.length * 80 + 70, 500)",
+      "chartOverflow": "横向滚动；不压缩坐标文字",
+      "mobileTableMinWidth": "640px"
+    }
+  },
+  "components": [
+    {
+      "name": "主按钮",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "提交与主要操作；示例不执行请求。",
+      "html": "<button class=\"ds-primary\">确认执行</button>",
+      "css": ".ds-primary{font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;font-size:14px;font-weight:500;min-height:38px;padding:8px 14px;border:1px solid #d4d4d8;border-radius:6px;cursor:pointer;transition:background-color .12s ease-out;background:var(--accent,#18181b);color:#fff;border-color:#18181b}.ds-primary:hover:not(:disabled){background:#333338;border-color:#333338}.ds-primary:focus-visible{outline:2px solid #18181b;outline-offset:3px}.ds-primary:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-primary{transition:none}}"
+    },
+    {
+      "name": "次按钮",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "取消、搜索与次要操作。",
+      "html": "<button class=\"ds-secondary\">取消</button>",
+      "css": ".ds-secondary{font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;font-size:14px;font-weight:500;min-height:38px;padding:8px 14px;border:1px solid #d4d4d8;border-radius:6px;cursor:pointer;transition:background-color .12s ease-out;background:#fff;color:var(--ink,#18181b)}.ds-secondary:hover:not(:disabled){background:#f4f4f5}.ds-secondary:focus-visible{outline:2px solid #18181b;outline-offset:3px}.ds-secondary:disabled{opacity:.48;cursor:not-allowed}@media(prefers-reduced-motion:reduce){.ds-secondary{transition:none}}"
+    },
+    {
+      "name": "文字按钮",
+      "kind": "button",
+      "refersTo": "button-text",
+      "description": "查看明细、查原单与面板内导航。",
+      "html": "<button class=\"ds-text\">查看明细</button>",
+      "css": ".ds-text{font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;font-size:14px;font-weight:500;min-height:38px;padding:8px 14px;border:1px solid #d4d4d8;border-radius:6px;cursor:pointer;transition:background-color .12s ease-out;font-size:12px;min-height:30px;padding:3px 0;border:0;background:transparent;color:#27272a;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}.ds-text:hover:not(:disabled){text-decoration-color:currentColor}.ds-text:focus-visible{outline:2px solid #18181b;outline-offset:3px}.ds-text:disabled{opacity:.48;cursor:not-allowed}"
+    },
+    {
+      "name": "带标签输入框",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "真实 label、原生校验与清晰焦点。",
+      "html": "<label class=\"ds-field\"><span>业务订单号</span><input class=\"ds-input\" placeholder=\"输入业务订单号\" required></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:8px;font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;font-size:12px;color:var(--ink,#18181b)}.ds-field>span{font-weight:550}.ds-input{font:inherit;font-size:14px;width:100%;min-height:40px;padding:8px 11px;border:1px solid #d4d4d8;border-radius:6px;background:#fff;color:var(--ink,#18181b);caret-color:#18181b}.ds-input::placeholder{color:var(--muted,#71717a)}.ds-input:focus-visible{outline:2px solid #18181b;outline-offset:3px}"
+    },
+    {
+      "name": "工作区导航",
+      "kind": "nav",
+      "refersTo": "navigation",
+      "description": "灰色容器与白色当前项；主导航自身横向滚动。",
+      "html": "<nav class=\"ds-nav\" aria-label=\"组件示例导航\"><button aria-current=\"page\">交易总览</button><button>支付订单</button><button>财务对账</button></nav>",
+      "css": ".ds-nav{display:flex;width:max-content;max-width:100%;overflow-x:auto;gap:2px;padding:4px;background:#f4f4f5;border-radius:6px;font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif}.ds-nav button{font:inherit;font-size:13px;font-weight:500;white-space:nowrap;border:0;border-radius:4px;padding:7px 12px;min-height:34px;background:transparent;color:#71717a;cursor:pointer}.ds-nav button:hover{color:#18181b;background:#e9e9ec}.ds-nav button[aria-current]{color:#18181b;background:#fff;box-shadow:0 1px 3px #18181b14}.ds-nav button:focus-visible{outline:2px solid #18181b;outline-offset:3px}@media(max-width:720px){.ds-nav button{font-size:12px;padding:7px 11px}}"
+    },
+    {
+      "name": "资金状态",
+      "kind": "chip",
+      "refersTo": "status",
+      "description": "状态文字与语义色共同区分成功、未知和失败。",
+      "html": "<span class=\"ds-status ds-success\">已成功</span> <span class=\"ds-status ds-waiting\">结果未知</span> <span class=\"ds-status ds-error\">失败待处理</span>",
+      "css": ".ds-status{display:inline-flex;align-items:center;white-space:nowrap;border-radius:4px;font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;font-size:11px;line-height:1.4;font-weight:500;padding:3px 7px;color:#52525b;background:#f4f4f5}.ds-success{color:#166534;background:#ecfdf1}.ds-waiting{color:#92400e;background:#fffbeb}.ds-error{color:#a02121;background:#fef2f2}"
+    },
+    {
+      "name": "面板",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "细边框与极轻阴影；内容内边距由具体面板管理。",
+      "html": "<section class=\"ds-panel\"><div class=\"ds-panel-heading\"><h2>资金核对</h2></div><p class=\"ds-panel-note\">支付、分账、解冻分别核验。</p></section>",
+      "css": ".ds-panel{min-width:0;border:1px solid var(--rule,#e4e4e7);border-radius:8px;background:#fff;overflow:hidden;box-shadow:0 1px 2px #18181b05;font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;color:var(--ink,#18181b)}.ds-panel-heading{display:flex;align-items:center;min-height:70px;padding:22px 24px 16px}.ds-panel h2{margin:0;font-size:16px;font-weight:650}.ds-panel-note{font-size:12px;line-height:1.7;color:var(--muted,#71717a);margin:0 24px 22px}@media(max-width:720px){.ds-panel-heading{padding:19px 18px 15px;min-height:62px}.ds-panel-note{margin:0 18px 20px}}"
+    },
+    {
+      "name": "KPI 卡",
+      "kind": "card",
+      "refersTo": "metric-card",
+      "description": "总览四卡共用；预览占位符不代表经营数据。",
+      "html": "<div class=\"ds-metric\"><span>支付成功金额</span><strong>—</strong><small>组件示例 · 非经营数据</small></div>",
+      "css": ".ds-metric{border:1px solid var(--rule,#e4e4e7);border-radius:8px;padding:22px 24px;display:flex;flex-direction:column;gap:10px;box-shadow:0 1px 2px #18181b05;font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;font-variant-numeric:tabular-nums;color:var(--ink,#18181b);background:#fff}.ds-metric span{font-size:13px;font-weight:500}.ds-metric strong{font-size:27px;line-height:1.3;font-weight:700;letter-spacing:-.025em;white-space:nowrap}.ds-metric small{font-size:11px;line-height:1.6;color:var(--muted,#71717a)}@media(max-width:720px){.ds-metric{padding:17px 15px}.ds-metric strong{font-size:23px}.ds-metric span{font-size:12px}.ds-metric small{font-size:10px}}"
+    },
+    {
+      "name": "资金分组",
+      "kind": "custom",
+      "description": "消费者支付、服务费净实收和剩余资金独立呈现。",
+      "html": "<div class=\"ds-funds\"><div><span>消费者支付</span><strong>—</strong><small>等待渠道确认</small></div><div><span>服务费净实收</span><strong>—</strong><small>按渠道证据核验</small></div><div><span>剩余资金</span><span class=\"ds-fund-status\">待解冻</span><small>解冻与银行卡结算分别核对</small></div></div>",
+      "css": ".ds-funds{display:grid;grid-template-columns:1fr 1fr 1fr;border:1px solid var(--rule,#e4e4e7);border-radius:8px;background:#fafafa;font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif;font-variant-numeric:tabular-nums;color:var(--ink,#18181b)}.ds-funds>div{padding:20px;display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-width:0}.ds-funds>div+div{border-left:1px solid var(--rule,#e4e4e7)}.ds-funds span:first-child{font-size:12px;color:var(--muted,#71717a)}.ds-funds strong{font-size:25px;font-weight:650}.ds-funds small{font-size:11px;line-height:1.6;color:var(--muted,#71717a)}@media(max-width:720px){.ds-funds{grid-template-columns:1fr}.ds-funds>div{display:grid;grid-template-columns:1fr auto;gap:9px;padding:16px}.ds-funds>div+div{border-left:0;border-top:1px solid var(--rule,#e4e4e7)}.ds-funds strong{font-size:22px}.ds-funds small{grid-column:1/-1}}.ds-funds .ds-fund-status{display:inline-flex;align-items:center;white-space:nowrap;border-radius:4px;font-size:11px;line-height:1.4;font-weight:500;padding:3px 7px;color:#92400e;background:#fffbeb}"
+    },
+    {
+      "name": "确认对话框",
+      "kind": "custom",
+      "refersTo": "dialog",
+      "description": "静态组件预览；产品使用原生 showModal() 管理模态与焦点。",
+      "html": "<dialog open class=\"ds-dialog\" aria-labelledby=\"ds-confirm-title\"><div class=\"ds-dialog-heading\"><h2 id=\"ds-confirm-title\">确认消费者退款</h2><button type=\"button\">关闭</button></div><div class=\"ds-confirmation\">提交前核对具体订单、金额和收款商户。</div><p class=\"ds-form-error\" role=\"alert\">组件错误样式示例：请核对输入后重试。</p></dialog>",
+      "css": ".ds-dialog{position:relative;margin:0;width:min(530px,calc(100% - 32px));max-height:calc(100dvh - 48px);overflow-y:auto;padding:25px;border:0;border-radius:10px;background:#fff;color:var(--ink,#18181b);box-shadow:0 18px 60px #18181b30;font-family:Geist, Segoe UI, Microsoft YaHei, PingFang SC, sans-serif}.ds-dialog::backdrop{background:#09090b66}.ds-dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;padding-bottom:19px;margin-bottom:21px;border-bottom:1px solid var(--rule,#e4e4e7)}.ds-dialog h2{margin:0;font-size:19px;font-weight:650}.ds-dialog button{font:inherit;font-size:12px;padding:3px 0;min-height:30px;color:#27272a;background:transparent;border:0;cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:4px}.ds-dialog button:hover{text-decoration-color:currentColor}.ds-dialog button:focus-visible{outline:2px solid #18181b;outline-offset:3px}.ds-confirmation{padding:16px;background:#fafafa;border:1px solid var(--rule,#e4e4e7);border-radius:6px;margin-bottom:20px;font-size:13px;line-height:1.7;overflow-wrap:anywhere}.ds-form-error{padding:12px 14px;border:1px solid #f1c8c8;border-radius:6px;color:#a02121;background:#fef2f2;font-size:12px;line-height:1.7;margin:15px 0}@media(max-width:720px){.ds-dialog{width:calc(100% - 20px);max-height:calc(100dvh - 24px);padding:20px}.ds-dialog h2{font-size:17px}}"
+    }
+  ],
+  "narrative": {
+    "northStar": "资金核验工作台",
+    "overview": "Payment Hub 沿用用户指定的 Dashboard-finance-tracker：白色工作面、黑色主按钮、灰底页签和紧凑财务信息。视觉服务于管理员逐笔核验资金事实，颜色主要区分渠道状态与支付／退款数据。\n\n本文件从最终 CSS 与 React 提取；源码发生变化时同步更新。模板出处为 D:/codes/SEO/前端模板/Dashboard-finance-tracker，映射见 docs/frontend-template.md；用户的模板选择覆盖此前随机探索方向。",
+    "keyCharacteristics": [
+      "中性白底、细灰边框、克制阴影。",
+      "等宽数字便于核账，业务 ID 与结构化证据使用等宽字体。",
+      "状态同时有中文文字，Mock、等待、错误和成功各有明确语义。"
+    ],
+    "rules": [
+      {
+        "name": "The Money Meaning Rule",
+        "body": "支付成功、服务费净实收、剩余资金解冻分开呈现；解冻不能表述为银行卡到账。",
+        "section": "components"
+      },
+      {
+        "name": "The Real State Rule",
+        "body": "读取失败或仍在加载时，显示当前状态，不把缺失数据展示成已确认的零金额。成功返回且无记录时才显示空态。",
+        "section": "components"
+      },
+      {
+        "name": "The Confirmation Rule",
+        "body": "受保护写操作提交前展示具体对象与适用金额／接收方；对话框内保留错误、核验凭据和执行中状态。结果未知时先查原单。",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do 保留用户选定模板的白底、黑色操作按钮与灰色页签。",
+      "Do 从 API 读取真实记录；Mock 环境和 Mock 订单都明确标注。",
+      "Do 保留金额右对齐、状态文字、表单标签、键盘焦点与当前任务内的错误。",
+      "Do 小屏保留图表字号和高度，让图表、页签及表格在各自容器内横向滚动。"
+    ],
+    "donts": [
+      "Don't 把绿色图表或成功状态扩展成全站主色。",
+      "Don't 用虚构增长率、经营数据或假零填充加载失败。",
+      "Don't 合并支付、服务费分账和解冻的资金含义，或提供手动改为真实支付成功的入口。",
+      "Don't 在模板适配中引入未使用的理财示例、装饰资产或框架依赖。"
+    ]
+  }
+}

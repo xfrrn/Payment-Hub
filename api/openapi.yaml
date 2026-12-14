@@ -1,0 +1,387 @@
+openapi: 3.1.0
+info:
+  title: Payment Hub
+  version: 0.1.0
+  description: 自有应用的统一支付服务。金额为整数分；应用凭证仅用于服务端。资金操作异步确认，网络超时后查询原单。
+servers:
+  - url: http://127.0.0.1:18080
+security:
+  - ApplicationKey: []
+paths:
+  /healthz:
+    get:
+      security: []
+      summary: 进程健康检查
+      responses:
+        '200': {description: healthy}
+  /readyz:
+    get:
+      security: []
+      summary: 数据库连接检查
+      responses:
+        '200': {description: ready}
+        '503': {description: database unavailable}
+  /v1/payment-intents:
+    post:
+      operationId: createPaymentIntent
+      summary: 创建支付意图并保存账户与协议快照
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [merchant_id, business_order_no, amount, currency, description]
+              properties:
+                merchant_id: {type: string}
+                business_order_no: {type: string, minLength: 1, maxLength: 64}
+                amount: {$ref: '#/components/schemas/Amount'}
+                currency: {const: CNY}
+                description: {type: string, minLength: 1, maxLength: 127}
+                expected: {$ref: '#/components/schemas/IntentExpectation'}
+      responses:
+        '201':
+          description: Created or idempotently returned
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/payment-intents/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    get:
+      operationId: getPaymentIntent
+      summary: 查询支付、退款、服务费与解冻的聚合状态
+      responses:
+        '200':
+          description: Current authoritative Hub state
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {description: Not found}
+  /v1/payment-intents/{id}/attempts:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: createPaymentAttempt
+      summary: 使用固定渠道单号创建支付尝试
+      description: 重复请求返回同一尝试，付款身份与场景不能改变。若 launch 尚未返回，请轮询支付意图；不要创建另一个业务订单扣款。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scene]
+              properties:
+                scene: {type: string, enum: [JSAPI, NATIVE]}
+                openid: {type: string, description: JSAPI 必填，必须属于该商家 sub_appid}
+      responses:
+        '202':
+          description: Attempt persisted, launch parameters when available
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Payment'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /v1/payment-intents/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: cancelPayment
+      summary: 请求原单查单及关单；已支付订单必须退款
+      responses:
+        '202': {description: Accepted, query intent for final result}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /v1/payment-intents/{id}/fulfillment-confirmations:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: confirmFulfillment
+      summary: 幂等确认业务履约条件，不接受任意分账金额或接收方
+      responses:
+        '202': {description: Accepted}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /v1/refunds:
+    post:
+      operationId: createRefund
+      summary: 预占退款额度并创建稳定退款操作
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [payment_intent_id, business_refund_no, amount]
+              properties:
+                payment_intent_id: {type: string}
+                business_refund_no: {type: string, minLength: 1, maxLength: 64}
+                amount: {$ref: '#/components/schemas/Amount'}
+                reason: {type: string, maxLength: 80}
+      responses:
+        '202':
+          description: Accepted; fee return and consumer refund retain independent states
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Operation'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+  /v1/refunds/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    get:
+      operationId: getRefund
+      summary: 查询消费者退款及关联服务费回退
+      responses:
+        '200':
+          description: Separate refund and commission results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  refund: {$ref: '#/components/schemas/Operation'}
+                  commission: {$ref: '#/components/schemas/Commission'}
+                  operations:
+                    type: array
+                    items: {$ref: '#/components/schemas/Operation'}
+  /v1/merchants/{id}/readiness:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    get:
+      operationId: getMerchantReadiness
+      summary: 分别查询收款和收费准备度
+      responses:
+        '200':
+          description: Individual readiness checks
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Readiness'}
+  /v1/payment-methods:
+    get:
+      operationId: getPaymentMethods
+      summary: 查询该应用和商家的真实可用支付场景
+      parameters:
+        - name: merchant_id
+          in: query
+          required: true
+          schema: {type: string}
+      responses:
+        '200': {description: Methods and readiness}
+  /callbacks/{connection}:
+    parameters:
+      - name: connection
+        in: path
+        required: true
+        schema: {type: string}
+    post:
+      security: []
+      summary: 微信支付 APIv3 验签、解密、金额及账户匹配后持久化 Inbox
+      description: 由官方 SDK 验证 Wechatpay 签名及时间戳。Mock 不接受公开模拟通知。
+      responses:
+        '204': {description: Durably accepted or duplicate}
+        '400': {description: Invalid signature or resource}
+  /admin/overview:
+    get:
+      security: [{AdminToken: []}]
+      summary: 基于不可变资金事实的总览
+      responses:
+        '200': {description: Metrics and daily facts}
+  /admin/payments:
+    get:
+      security: [{AdminToken: []}]
+      summary: 查询支付订单
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - {name: q, in: query, schema: {type: string}}
+        - {name: merchant_id, in: query, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string}}
+      responses:
+        '200': {description: Paged payment list}
+  /admin/merchants:
+    get:
+      security: [{AdminToken: []}]
+      summary: 商家账户与授权列表
+      responses:
+        '200': {description: Paged merchants}
+    post:
+      security: [{AdminToken: [], AdminConfirmation: []}]
+      summary: 手工录入商家（字段见管理台及接入文档）
+      responses:
+        '201': {description: Merchant saved}
+  /admin/agreements:
+    get:
+      security: [{AdminToken: []}]
+      summary: 不可覆盖的收费协议历史
+      responses:
+        '200': {description: Paged agreements}
+    post:
+      security: [{AdminToken: [], AdminConfirmation: []}]
+      summary: 新建收费协议版本
+      responses:
+        '201': {description: New immutable agreement version}
+  /admin/applications:
+    get:
+      security: [{AdminToken: []}]
+      summary: 应用列表，不返回密钥
+      responses:
+        '200': {description: Paged applications}
+    post:
+      security: [{AdminToken: [], AdminConfirmation: []}]
+      summary: 创建应用并仅一次返回应用凭证与独立 Webhook 密钥
+      responses:
+        '201': {description: Application and one-time credentials}
+  /admin/reconciliation-runs:
+    get:
+      security: [{AdminToken: []}]
+      summary: 对账任务与结果列表
+      responses:
+        '200': {description: Paged reconciliation runs}
+    post:
+      security: [{AdminToken: [], AdminConfirmation: []}]
+      summary: 对过去 90 天的某商家创建账单核验任务
+      responses:
+        '202': {description: Run IDs for original merchant accounts}
+  /admin/outbox:
+    get:
+      security: [{AdminToken: []}]
+      summary: 业务事件投递状态（不含签名密钥）
+      responses:
+        '200': {description: Paged deliveries}
+  /admin/audit:
+    get:
+      security: [{AdminToken: []}]
+      summary: 不可覆盖的操作审计
+      responses:
+        '200': {description: Paged audit log}
+components:
+  securitySchemes:
+    ApplicationKey: {type: http, scheme: bearer, description: 应用服务端凭证，按环境和商家范围隔离}
+    AdminToken: {type: http, scheme: bearer, description: 由现有受信后台代理或部署管理员持有}
+    AdminConfirmation: {type: apiKey, in: header, name: X-Admin-Confirmation, description: 独立的敏感操作确认令牌}
+  parameters:
+    ID: {name: id, in: path, required: true, schema: {type: string}}
+    IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 8, maxLength: 128}, description: 同一应用下全局唯一；重试必须复用原键与原参数}
+    Page: {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 10000, default: 1}}
+    PageSize: {name: page_size, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+  responses:
+    Conflict:
+      description: 幂等冲突、商家未就绪、状态或额度冲突
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    Forbidden:
+      description: 未授权的商家范围或未授予退款权限
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+  schemas:
+    Amount: {type: integer, format: int64, minimum: 1, maximum: 100000000, description: 整数分}
+    Status: {type: string, enum: [QUEUED, UNKNOWN, PROCESSING, SUCCEEDED, FAILED, CLOSED]}
+    Payment:
+      type: object
+      required: [id, application_id, merchant_id, business_order_no, amount, currency, status, snapshot, commission]
+      properties:
+        id: {type: string}
+        application_id: {type: string}
+        merchant_id: {type: string}
+        business_order_no: {type: string}
+        amount: {$ref: '#/components/schemas/Amount'}
+        currency: {const: CNY}
+        status: {$ref: '#/components/schemas/Status'}
+        transaction_id: {type: string}
+        snapshot: {type: object, description: 不可变的收款账户、协议、触发条件及退款资金策略}
+        operations:
+          type: array
+          items: {$ref: '#/components/schemas/Operation'}
+        commission: {$ref: '#/components/schemas/Commission'}
+    Operation:
+      type: object
+      properties:
+        id: {type: string}
+        payment_id: {type: string}
+        kind: {type: string, enum: [PAY, REFUND, SPLIT, RETURN, UNFREEZE, CLOSE]}
+        channel_no: {type: string}
+        amount: {type: integer, format: int64, minimum: 0}
+        status: {$ref: '#/components/schemas/Status'}
+        request_hash: {type: string}
+        evidence: {type: object}
+        launch: {type: object, description: JSAPI 的 appId/timeStamp/nonceStr/package/signType/paySign，或 Native 的 code_url}
+        last_error: {type: string}
+    Commission:
+      type: object
+      properties:
+        expected: {type: integer, description: 累计成功退款后的应收服务费}
+        collected: {type: integer, description: 接收方实际成功的累计分账金额}
+        processing: {type: integer}
+        returned: {type: integer}
+        return_processing: {type: integer}
+        outstanding: {type: integer}
+        return_due: {type: integer}
+        offline_due: {type: integer}
+        unfreeze_status: {type: string}
+    IntentExpectation:
+      type: object
+      additionalProperties: false
+      required: [connection_id, provider, sub_mchid, sub_appid, agreement_id, agreement_version, refund_strategy]
+      properties:
+        connection_id: {type: string}
+        provider: {type: string}
+        sub_mchid: {type: string}
+        sub_appid: {type: string}
+        agreement_id: {type: string}
+        agreement_version: {type: integer, minimum: 1}
+        verified_legal_name: {type: string, maxLength: 120, description: 微信支付已核验的签约收款主体全称}
+        refund_strategy: {type: string, enum: [RETURN_FIRST, CONSUMER_FIRST]}
+    Readiness:
+      type: object
+      properties:
+        can_accept_payment: {type: boolean}
+        can_collect_service_fee: {type: boolean}
+        can_refund: {type: boolean}
+        binding:
+          type: object
+          properties:
+            connection_id: {type: string}
+            provider: {type: string}
+            sp_mchid: {type: string}
+            sp_appid: {type: string}
+            sub_mchid: {type: string}
+            sub_appid: {type: string}
+            scenes: {type: array, items: {type: string}}
+        agreement:
+          type: object
+          properties:
+            id: {type: string}
+            version: {type: integer}
+            mode: {type: string}
+            trigger: {type: string}
+        refund_strategy: {type: string, enum: [RETURN_FIRST, CONSUMER_FIRST]}
+        verified_at: {type: string, format: date-time}
+        verified_legal_name: {type: string, description: 已按官方签约商户资料核验的收款主体全称}
+        checks:
+          type: array
+          items:
+            type: object
+            properties:
+              code: {type: string}
+              label: {type: string}
+              passed: {type: boolean}
+              scope: {type: string, enum: [payment, fee]}
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            message: {type: string}
+            request_id: {type: string}

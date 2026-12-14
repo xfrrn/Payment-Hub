@@ -1,0 +1,139 @@
+# Payment Hub
+
+供自有应用使用的 Go 统一支付服务 MVP：商家独立收款，平台按协议收取技术服务费，覆盖 **支付 → 分账 → 解冻 → 消费者退款 → 服务费回退 → 对账**。
+
+已提供独立 API / Worker、PostgreSQL 迁移、微信普通服务商 Adapter、持久化 Mock 渠道、中文 React 管理台、Go / TypeScript 服务端 SDK、OpenAPI 和 Docker Compose。管理台参考用户指定目录中的 `Dashboard-finance-tracker`，[模板适配记录](docs/frontend-template.md)列出来源与对应组件。
+
+**当前已通过 Mock 与真实 PostgreSQL 的资金闭环测试。真实微信商户交易尚未联调，不应直接把本项目验收结果当作真实资金上线验收。**
+
+## 启动
+
+需要 Docker Desktop，或 Go 1.25+、Node.js 24、PostgreSQL 18。CI 与镜像使用 Go 1.27；依赖已经锁定。
+
+```powershell
+# Windows，生成独立的随机密钥；不会覆盖已有 .env。
+.\scripts\init-dev.ps1
+docker compose up --build -d
+
+# 可选，仅允许在空的开发 Mock 数据库中创建演示数据。
+docker compose --profile tools run --rm seed
+```
+
+打开 [本地管理台](http://127.0.0.1:18080)。使用 `.env` 的 `ADMIN_TOKEN` 进入；敏感操作使用独立的 `ADMIN_CONFIRMATION_TOKEN`。应用接入密钥由管理台创建时展示一次。演示应用凭证写入 `.cache/demo-credentials.json`，不要发送给浏览器或提交版本库。
+
+默认使用本机 18080 端口。需要其他端口时修改 `.env` 的 `HTTP_ADDR`、`HTTP_PORT` 和 `NOTIFY_BASE_URL`；Docker 内部仍使用 8080。
+
+已有 PostgreSQL 时，在 `.env` 填写连接地址，然后分别运行：
+
+```powershell
+npm --prefix web/admin ci
+npm --prefix web/admin run build
+go run ./cmd/migrate
+go run ./cmd/seed  # 可选，只接受空的开发 Mock 数据库
+go run ./cmd/api
+
+# 另开终端，进入同一项目目录。
+go run ./cmd/worker
+```
+
+管理台和 API 同源。Vite 开发服务器 `npm --prefix web/admin run dev` 会代理 API 到 18080，需要使用其他端口时修改 Vite 配置。
+
+## 使用流程
+
+1. 创建应用，保存一次性应用凭证和独立 Webhook 密钥。
+2. 录入商家，选择服务商接入身份、特约商户号和商家小程序 AppID，保存真实开通与授权凭据。
+3. 关联应用和商家，单独授予退款权限。
+4. 新增生效协议：`REQUIRED_SPLIT` / `NO_COMMISSION` / `OFFLINE_BILLING`。首期按整笔订单金额计费，整数基点，四舍五入到分；退款累计重算。
+5. 必分账商家执行渠道核验：查询最大比例，为当前特约商户添加公司商户接收方关系。商户平台对回退的同意仍需实际开通并留证。
+6. 业务后端创建支付意图和尝试，只把 `launch` 参数转发给对应的小程序，或将 Native `code_url` 转为二维码。
+7. 以 Hub 的签名事件或主动查单确认履约。需要履约后分账时，调用履约确认接口。
+8. 发起退款后分别查看消费者退款、平台回退与剩余资金解冻的最终结果。次日核对原渠道账单。
+
+Mock 管理台里的“模拟渠道付款”只修改独立 Mock 渠道，再由 Hub 查单确认，不提供直接改本地支付成功的接口。生产配置禁止启用 Mock。
+
+## 真实微信配置
+
+将 `secrets/wechat-connections.example.json` 复制为不入库的凭证文件，填入服务商身份、商户证书序列号、商户私钥路径、微信支付公钥 ID / 公钥路径和 APIv3 密钥。
+
+```dotenv
+HUB_ENV=production
+PAYMENT_PROVIDER=wechat
+WECHAT_CONNECTIONS_FILE=/run/secrets/wechat-connections.json
+NOTIFY_BASE_URL=https://pay.example.com
+```
+
+同一实例可以保留多个服务商连接，用不同 `id` 标识；旧订单始终使用原 `connection_id`、商户号、AppID、接收账户和规则快照。轮换密钥时保留连接身份；更换商户身份须新增连接，不能拿新账户替代历史退款账户。Docker 部署自行以只读 volume / Secret 挂载 `/run/secrets`；容器内路径必须与凭证文件一致。
+
+真实渠道已实现 JSAPI / Native 下单、查单和关单、退款及查询、添加公司商户接收方、比例与剩余待分金额检查、分账、接收方结果确认、退佣、解冻、通知验签解密、账单下载及摘要校验。使用官方 Go SDK 负责签名和响应验签；资金规则与 SDK 结构体隔离。
+
+接口依据：[微信普通服务商 JSAPI](https://pay.wechatpay.cn/doc/v3/partner/4012759974)、[分账](https://pay.wechatpay.cn/doc/v3/partner/4012690683)、[回退](https://pay.wechatpay.cn/doc/v3/partner/4012466854)、[退款](https://pay.wechatpay.cn/doc/v3/partner/4012760121)、[交易账单](https://pay.wechatpay.cn/doc/v3/partner/4012760132)、[分账账单](https://pay.wechatpay.cn/doc/v3/partner/4012761140)。
+
+## API 与 SDK
+
+完整业务 API 见 [api/openapi.yaml](api/openapi.yaml)，运行后也可访问 `/api/openapi.yaml`。业务调用使用 `Authorization: Bearer <应用凭证>`。创建意图和退款必须提供稳定的 `Idempotency-Key`；相同键不允许更换请求参数。
+
+```typescript
+// 仅业务服务端使用，不能放在小程序或商家浏览器。
+import { PaymentHub, verifyWebhook } from './sdk/typescript/index.ts';
+
+const hub = new PaymentHub(process.env.PAYMENT_HUB_URL!, process.env.PAYMENT_HUB_KEY!);
+const intent = await hub.createIntent(`order:${businessOrder.id}`, {
+  merchant_id: merchant.hubMerchantID,
+  business_order_no: businessOrder.id,
+  amount: 10000, // 100 元，整数分；以业务服务端订单价格为准
+  currency: 'CNY',
+  description: '商品订单',
+});
+const payment = await hub.createAttempt(intent.id, {
+  scene: 'JSAPI',
+  openid: consumer.openidInThisMerchantMiniProgram,
+});
+const attempt = payment.operations?.find(o => o.kind === 'PAY');
+// launch 未就绪时查询 hub.payment(intent.id)，不要另换单号重复收费。
+// JSAPI 的 appId 对应当前商家小程序；Native 返回 code_url。
+```
+
+[Go 客户端](sdk/go/client.go) 提供相同业务能力。[Webhook 协议及现有系统接入说明](docs/integration.md) 包含通知验签、权限、敏感操作和恢复 API。
+
+## 资金处理约定
+
+- `SUCCEEDED` 支付不被分账失败、后来的处理中通知或退款覆盖。
+- 所有外部资金操作先落库，网络调用不持有 SQL 事务。未知结果保留原渠道号查询；只在渠道确认不存在后按原请求重放。
+- 首次分账前置校验明确证明未提交资金请求时，可以恢复待执行；这不会冒充一次远端资金失败。
+- 退款预占包含排队、处理中和未知退款。服务费回退不超过原公司接收方实际成功收到的额度。
+- 商家资金策略 `RETURN_FIRST` 默认先回退相应服务费，再退款；已确认余额足够的商家可配置 `CONSUMER_FIRST`。消费者退款和退佣结果分别记录。
+- 已成功分账后先确认接收方 `SUCCESS`，再单独解冻。`FINISHED` 本身不证明服务费到账。
+- 履约等待不无限延长。支付后第 28 天起记录临近截止告警，第 29 天对未提交分账的订单转入解冻并保留未收服务费。已提交但未知的操作必须先核对。
+- 已确认最终失败的分账 / 回退可以由管理员提供凭据后重试。服务端再次查询原单，并重新检查剩余额度；不会对 `UNKNOWN` 换单重试。
+- 每日北京时间 10:30 后对有资金事实的商家生成前一日对账任务，补齐最近 7 天；更早日期可手工创建，最多 90 天。
+- 免佣账户不强制开通分账产品来下载交易账单。`NO_STATEMENT_EXIST` 只有与本地无成功、无未定资金操作一致时才记为无流水，否则继续重试。未知 CSV 格式、金额、商户或摘要异常不会标记核验成功。
+
+资金事实、渠道证据、账单、协议和审计有数据库只追加约束。对账差异的“处理完成”只记录凭据，不改渠道事实，也不修改原金额。
+
+## 验证
+
+已运行的检查、浏览器证据及尚未验证的范围见 [验证记录](docs/validation.md)。
+
+```powershell
+# 使用独立测试数据库；每个测试创建并删除自己的 schema。
+$env:TEST_DATABASE_URL='postgres://paymenthub:password@127.0.0.1:55432/paymenthub_test?sslmode=disable'
+.\scripts\check.ps1
+
+# Linux / 已配置 C 编译器时进一步运行并发检测。
+go test -race ./...
+```
+
+未提供 `TEST_DATABASE_URL` 时只运行不需要数据库的测试，并明确跳过集成测试。核心测试覆盖重复请求、通知重复与乱序、并发退款、分账响应丢失、分账前置失败恢复、授权撤销、历史规则与账户、先退佣的恢复顺序、取消时发现付款、部分 / 全额退款、独立退佣失败、账单差异、Webhooks 重试、签名和只追加约束。
+
+## 部署与边界
+
+- API 与 Worker 必须使用同一数据库、主密钥、环境和连接身份配置。Worker 可以多实例并发领取，租约只控制任务领取，渠道操作号承担资金幂等。
+- 开发、测试和生产使用独立数据库；启动时发现其他环境的应用会拒绝运行。
+- 在已有认证后台中验证人的身份和操作权限，再由受信后端代理管理 API。当前独立令牌是可运行的接入边界，不替代你的现有用户认证、细粒度管理员角色和组织审计。
+- 生产使用受控 HTTPS 入口、Secret 存储和 PostgreSQL 最小权限业务账号；迁移账号与业务账号分开。备份数据库的同时保管主密钥，丢失主密钥无法恢复加密的 Webhook 密钥。
+- 退款余额不足、接收方未同意回退、渠道风控等需要在真实账户处理，Hub 保存异常并按原操作跟踪，不假报成功。
+- MVP 每个业务订单保留一个支付意图、一个固定支付尝试。过期续付 / 多次已关单尝试序列、自动进件、更多支付渠道、复杂计费和会计总账未纳入本版。
+- 当前直接使用 pgx 的参数化 SQL，未引入 sqlc 生成层或 Redis。人工开通与协议核验先完成一个真实商户，再规模化接入。
+- 跨业务系统的商品订单金额核验通过业务端传入的订单事实、SDK 查询和签名事件完成；本项目不会直接读取你其他应用的订单库。旧交易仍由原系统执行退款与对账，同一笔交易只能有一个资金执行方。
+
+上线验收仍需用一个真实商户验证小额付款、分账、解冻、部分 / 全额退款、回退、业务通知和次日两类账单，核对实际资金流水后再切生产流量。

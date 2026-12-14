@@ -1,0 +1,79 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+
+	"payment-hub/internal/config"
+	"payment-hub/internal/hub"
+	"payment-hub/internal/provider"
+	"payment-hub/internal/provider/mock"
+	"payment-hub/internal/provider/wechat_partner"
+	"payment-hub/internal/security"
+	"payment-hub/internal/store"
+)
+
+func Open(ctx context.Context) (*hub.Service, config.Config, error) {
+	c, err := config.Load()
+	if err != nil {
+		return nil, c, err
+	}
+	vault, err := security.NewVault(c.MasterKey)
+	if err != nil {
+		return nil, c, err
+	}
+	s, err := store.Open(ctx, c.DatabaseURL)
+	if err != nil {
+		return nil, c, err
+	}
+	success := false
+	defer func() {
+		if !success {
+			s.Pool.Close()
+		}
+	}()
+	var migrated bool
+	if err = s.Pool.QueryRow(ctx, "SELECT to_regclass('public.money_operations') IS NOT NULL").Scan(&migrated); err != nil {
+		return nil, c, err
+	}
+	if !migrated {
+		return nil, c, errors.New("数据库尚未迁移，请先运行 go run ./cmd/migrate")
+	}
+	var mixedEnvironment bool
+	if err = s.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM applications WHERE environment<>$1)", c.Environment).Scan(&mixedEnvironment); err != nil {
+		return nil, c, err
+	}
+	if mixedEnvironment {
+		return nil, c, errors.New("数据库包含其他环境的应用，请为不同环境使用独立数据库")
+	}
+	registry := provider.Registry{}
+	if c.Provider == "mock" {
+		registry["mock"] = &mock.Mock{Pool: s.Pool}
+	} else {
+		data, err := os.ReadFile(c.WechatConnectionsFile)
+		if err != nil {
+			return nil, c, errors.New("无法读取微信凭证文件")
+		}
+		var connections []wechat_partner.Config
+		if err = json.Unmarshal(data, &connections); err != nil {
+			return nil, c, errors.New("微信凭证文件 JSON 格式错误")
+		}
+		if len(connections) == 0 {
+			return nil, c, errors.New("至少配置一个微信服务商接入身份")
+		}
+		for _, connection := range connections {
+			if _, exists := registry[connection.ID]; exists {
+				return nil, c, errors.New("微信接入身份 ID 重复")
+			}
+			adapter, err := wechat_partner.New(ctx, connection)
+			if err != nil {
+				return nil, c, err
+			}
+			registry[connection.ID] = adapter
+		}
+	}
+	success = true
+	return &hub.Service{Store: s, Vault: vault, Providers: registry, Environment: c.Environment, NotifyBaseURL: c.NotifyBaseURL, RefundFunding: c.RefundFunding}, c, nil
+}

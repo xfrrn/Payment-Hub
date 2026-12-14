@@ -1,0 +1,12 @@
+{
+  "mobile": {
+    "width": 390,
+    "scrollWidth": 390
+  },
+  "errors": [],
+  "checkedPages": 11,
+  "mockVisible": true,
+  "inlineRequestError": true,
+  "inlineValidationError": true,
+  "reference": "Dashboard-finance-tracker"
+}

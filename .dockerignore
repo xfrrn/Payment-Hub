@@ -1,0 +1,9 @@
+.git
+.cache
+.env
+secrets
+web/admin/node_modules
+web/admin/dist
+.impeccable
+*.exe
+*.log

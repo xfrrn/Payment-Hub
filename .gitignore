@@ -1,0 +1,17 @@
+.cache/
+.playwright-cli/
+output/playwright/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+secrets/*
+!secrets/wechat-connections.example.json
+*.exe
+coverage.out
+web/admin/node_modules/
+web/admin/dist/
+*.log

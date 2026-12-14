@@ -1,0 +1,65 @@
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: paymenthub
+      POSTGRES_DB: paymenthub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env first}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paymenthub -d paymenthub"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  migrate:
+    build: .
+    image: payment-hub:local
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://paymenthub:${POSTGRES_PASSWORD}@db:5432/paymenthub?sslmode=disable
+    command: ["/app/migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    image: payment-hub:local
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://paymenthub:${POSTGRES_PASSWORD}@db:5432/paymenthub?sslmode=disable
+      HTTP_ADDR: 0.0.0.0:8080
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-18080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  worker:
+    image: payment-hub:local
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://paymenthub:${POSTGRES_PASSWORD}@db:5432/paymenthub?sslmode=disable
+    command: ["/app/worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+  seed:
+    image: payment-hub:local
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://paymenthub:${POSTGRES_PASSWORD}@db:5432/paymenthub?sslmode=disable
+    command: ["/app/seed"]
+    profiles: ["tools"]
+    volumes:
+      - ./.cache:/app/.cache
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+volumes:
+  postgres_data:
